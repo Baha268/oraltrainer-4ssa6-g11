@@ -6,12 +6,14 @@
 *.ear
 !**/maven-wrapper.jar
 
-# Node.js / NestJS
+# Node.js / NestJS / Local Monitoring Binaries
 **/node_modules/
 **/dist/
+monitoring/bin/
 
-# Logs & crash dumps
+# Logs, H2 local data & crash dumps
 logs/
+Backend/*/data/
 *.log
 hs_err_pid*
 replay_pid*

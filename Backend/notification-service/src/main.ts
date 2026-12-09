@@ -20,7 +20,7 @@ async function bootstrap() {
       'https://github.com/Baha268/oraltrainer-4ssa6-g11',
       'contact@oraltrain.local',
     )
-    .addServer(`http://localhost:${port}`, 'Serveur local - notification-service (NestJS)')
+    .addServer('/', 'Serveur actif (API Gateway ou direct)')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);
@@ -29,7 +29,9 @@ async function bootstrap() {
   });
   SwaggerModule.setup('swagger-ui', app, document);
 
-  await app.listen(port);
+  const server = await app.listen(port);
+  server.keepAliveTimeout = 65000;
+  server.headersTimeout = 66000;
 
   if (process.env.EUREKA_ENABLED !== 'false') {
     const eurekaClient = new Eureka({
@@ -47,10 +49,11 @@ async function bootstrap() {
         },
       },
       eureka: {
-        host: process.env.EUREKA_HOST ?? 'localhost',
+        host: process.env.EUREKA_HOST ?? '127.0.0.1',
         port: Number(process.env.EUREKA_PORT ?? 8761),
         servicePath: '/eureka/apps/',
-        maxRetries: 3,
+        maxRetries: 30,
+        requestRetryDelay: 2000,
       },
     });
     eurekaClient.start((err) => {

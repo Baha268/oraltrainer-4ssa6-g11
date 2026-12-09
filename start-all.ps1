@@ -3,10 +3,21 @@ $repoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logDir = Join-Path $repoRoot "logs"
 New-Item -ItemType Directory -Path $logDir -Force | Out-Null
 
+# Libérer les ports OralTrain si une ancienne instance tourne déjà (sans toucher à 8080/8081 Oracle)
+$oldPorts = @(8761, 8888, 8090, 8091, 8092, 8082, 8083, 8084, 8085, 8086, 8088, 8089, 9090, 3000)
+$conns = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $oldPorts -contains $_.LocalPort }
+foreach ($c in $conns) {
+    if ($c.OwningProcess -gt 4) {
+        Stop-Process -Id $c.OwningProcess -Force -ErrorAction SilentlyContinue
+    }
+}
+
 # Recherche automatique de Java 17+
 $javaExe = "java"
 if ($env:JAVA_HOME -and (Test-Path "$env:JAVA_HOME\bin\java.exe")) {
     $javaExe = "$env:JAVA_HOME\bin\java.exe"
+} elseif (Test-Path "C:\Users\user\.jdks\ms-17.0.20.1\bin\java.exe") {
+    $javaExe = "C:\Users\user\.jdks\ms-17.0.20.1\bin\java.exe"
 } elseif (Test-Path "C:\Users\user\.jdks\jbrsdk_jcef-17.0.14\bin\java.exe") {
     $javaExe = "C:\Users\user\.jdks\jbrsdk_jcef-17.0.14\bin\java.exe"
 }
@@ -51,15 +62,7 @@ if (-not (Test-Path $nestMain)) {
     }
 }
 
-# Détection conflit port 8081 (ex. Oracle TNSLSNR sous Windows)
-$userPortArg = @()
-$c8081 = Get-NetTCPConnection -LocalPort 8081 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($c8081) {
-    Write-Host "Port 8081 déjà occupé sur ce PC -> lancement de user-service sur le port 8091" -ForegroundColor Yellow
-    $userPortArg = @("--server.port=8091")
-}
-
-$jvmOpts = @("-Xms64m", "-Xmx128m", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1")
+$jvmOpts = @("-Xms64m", "-Xmx256m", "-XX:+UseG1GC", "-XX:TieredStopAtLevel=1")
 
 Write-Host "=== [2/4] Démarrage de Eureka Server (:8761) ===" -ForegroundColor Cyan
 Start-Process -FilePath $javaExe `
@@ -79,64 +82,40 @@ for ($i = 0; $i -lt 30; $i++) {
     } catch {}
 }
 
-Write-Host "=== [3/4] Démarrage des microservices + Config Server + API Gateway ===" -ForegroundColor Cyan
+Write-Host "=== [3/4] Démarrage des microservices + Load Balancer (2 ports content-service) + API Gateway ===" -ForegroundColor Cyan
 $clients = @(
-    @{ Name = "config-server";      Args = @() },
-    @{ Name = "user-service";       Args = $userPortArg },
-    @{ Name = "content-service";    Args = @() },
-    @{ Name = "recording-service";  Args = @() },
-    @{ Name = "simulation-service"; Args = @() },
-    @{ Name = "feedback-service";   Args = @() },
-    @{ Name = "progress-service";   Args = @() },
-    @{ Name = "classroom-service";  Args = @() },
-    @{ Name = "api-gateway";        Args = @() }
+    @{ Name = "config-server";      Args = @();                        Suffix = "" },
+    @{ Name = "user-service";       Args = @("--server.port=8091");    Suffix = "" },
+    @{ Name = "content-service";    Args = @();                        Suffix = "" },
+    @{ Name = "content-service";    Args = @("--server.port=8092");    Suffix = "-8092" },
+    @{ Name = "recording-service";  Args = @();                        Suffix = "" },
+    @{ Name = "simulation-service"; Args = @();                        Suffix = "" },
+    @{ Name = "feedback-service";   Args = @();                        Suffix = "" },
+    @{ Name = "progress-service";   Args = @();                        Suffix = "" },
+    @{ Name = "classroom-service";  Args = @();                        Suffix = "" },
+    @{ Name = "api-gateway";        Args = @();                        Suffix = "" }
 )
 
 foreach ($c in $clients) {
     $s = $c.Name
-    $allArgs = $jvmOpts + @("-jar", "`"$repoRoot\Backend\$s\target\$s-1.0.0.jar`"", "--eureka.client.initial-instance-info-replication-interval-seconds=4") + $c.Args
+    $sfx = $c.Suffix
+    $allArgs = $jvmOpts + @("-jar", "`"$repoRoot\Backend\$s\target\$s-1.0.0.jar`"", "--eureka.client.initial-instance-info-replication-interval-seconds=4", "--eureka.client.registry-fetch-interval-seconds=5", "--eureka.instance.ip-address=127.0.0.1", "--eureka.instance.prefer-ip-address=true") + $c.Args
     Start-Process -FilePath $javaExe `
         -ArgumentList $allArgs `
         -WorkingDirectory "$repoRoot\Backend\$s" `
-        -RedirectStandardOutput "$logDir\$s.log" `
-        -RedirectStandardError "$logDir\$s-err.log" `
+        -RedirectStandardOutput "$logDir\$s$sfx.log" `
+        -RedirectStandardError "$logDir\$s$sfx-err.log" `
         -WindowStyle Hidden | Out-Null
-    Write-Host " -> Lancé : $s"
+    Write-Host " -> Lancé : $s$sfx"
     Start-Sleep -Milliseconds 800
 }
 
-$env:PORT = "8088"
-$env:EUREKA_ENABLED = "true"
-Start-Process -FilePath "node" `
-    -ArgumentList "dist/main.js" `
-    -WorkingDirectory "$repoRoot\Backend\notification-service" `
-    -RedirectStandardOutput "$logDir\notification-service.log" `
-    -RedirectStandardError "$logDir\notification-service-err.log" `
-    -WindowStyle Hidden | Out-Null
-Write-Host " -> Lancé : notification-service (NestJS :8088)"
-
-Write-Host "=== [4/4] Démarrage du Monitoring (Prometheus :9090 & Grafana :3000) ===" -ForegroundColor Cyan
-$dockerOk = $false
-try {
-    cmd /c "docker info >nul 2>&1"
-    if ($LASTEXITCODE -eq 0) { $dockerOk = $true }
-} catch {}
-
-if ($dockerOk) {
-    Push-Location $repoRoot
-    try {
-        docker compose -f docker-compose.monitoring.yml up -d
-        Write-Host " -> Prometheus (:9090) et Grafana (:3000) lancés via Docker !" -ForegroundColor Green
-    } finally {
-        Pop-Location
-    }
-} else {
-    Write-Host " -> Astuce : ouvrez Docker Desktop puis lancez 'docker compose -f docker-compose.monitoring.yml up -d' pour Prometheus/Grafana." -ForegroundColor Yellow
-}
+Write-Host "=== [4/4] Démarrage de NestJS (:8088), Prometheus (:9090) et Grafana (:3000) ===" -ForegroundColor Cyan
+& "$repoRoot\monitoring\start-monitoring.ps1"
 
 Write-Host ""
-Write-Host "Stack OralTrain démarrée ! Attendez ~15 secondes puis ouvrez :" -ForegroundColor Green
+Write-Host "Stack OralTrain démarrée à 100 % ! Attendez ~15 secondes puis ouvrez :" -ForegroundColor Green
 Write-Host " - Eureka Dashboard : http://localhost:8761/"
-Write-Host " - API Gateway      : http://localhost:8090/api/content/hello"
+Write-Host " - Load Balancer    : http://localhost:8090/api/content/hello (F5 alterne 8082 / 8092)"
 Write-Host " - Prometheus       : http://localhost:9090/targets"
 Write-Host " - Grafana          : http://localhost:3000/d/oraltrain-overview"
