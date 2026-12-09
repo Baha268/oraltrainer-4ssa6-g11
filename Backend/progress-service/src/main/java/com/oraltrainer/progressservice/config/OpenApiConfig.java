@@ -26,7 +26,7 @@ public class OpenApiConfig {
                                 .url("https://github.com/Baha268/oraltrainer-4ssa6-g11")))
                 .servers(List.of(
                         new Server()
-                                .url("http://localhost:8086")
+                                .url("/")
                                 .description("Serveur local - progress-service")));
     }
 }
