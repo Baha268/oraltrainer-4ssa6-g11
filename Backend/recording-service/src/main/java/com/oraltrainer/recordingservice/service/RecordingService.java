@@ -4,6 +4,7 @@ import com.oraltrainer.recordingservice.clientfeign.SimulationClient;
 import com.oraltrainer.recordingservice.dto.StepStatusDto;
 import com.oraltrainer.recordingservice.entity.*;
 import com.oraltrainer.recordingservice.exception.ResourceNotFoundException;
+import com.oraltrainer.recordingservice.producer.RecordingProducer;
 import com.oraltrainer.recordingservice.repository.EnregistrementRepository;
 import com.oraltrainer.recordingservice.repository.FichierAudioRepository;
 import org.springframework.stereotype.Service;
@@ -27,15 +28,18 @@ public class RecordingService {
     private final EnregistrementRepository enregistrementRepository;
     private final FichierAudioRepository fichierAudioRepository;
     private final SimulationClient simulationClient;
+    private final RecordingProducer recordingProducer;
 
     public RecordingService(
             EnregistrementRepository enregistrementRepository,
             FichierAudioRepository fichierAudioRepository,
-            SimulationClient simulationClient
+            SimulationClient simulationClient,
+            RecordingProducer recordingProducer
     ) {
         this.enregistrementRepository = enregistrementRepository;
         this.fichierAudioRepository = fichierAudioRepository;
         this.simulationClient = simulationClient;
+        this.recordingProducer = recordingProducer;
     }
 
     @Transactional(readOnly = true)
@@ -131,7 +135,13 @@ public class RecordingService {
             existing.setStatut(updated.getStatut());
         }
         existing.setDerniereErreur(updated.getDerniereErreur());
-        return enregistrementRepository.save(existing);
+        Enregistrement saved = enregistrementRepository.save(existing);
+        if (saved.getStatut() == StatutTraitement.ECHEC) {
+            recordingProducer.publishRecordingFailed(saved.getId(), saved.getUserId(), saved.getDerniereErreur());
+        } else if (saved.getStatut() == StatutTraitement.ANALYSE) {
+            recordingProducer.publishRecordingAnalysed(saved.getId(), saved.getUserId(), saved.getExerciseId(), saved.getSimulationId(), saved.getEtapeId());
+        }
+        return saved;
     }
 
     public void delete(Long id) {
@@ -197,7 +207,9 @@ public class RecordingService {
         }
         rec.setAnalyseVocale(target);
         rec.setStatut(StatutTraitement.ANALYSE);
-        return enregistrementRepository.save(rec).getAnalyseVocale();
+        Enregistrement saved = enregistrementRepository.save(rec);
+        recordingProducer.publishRecordingAnalysed(saved.getId(), saved.getUserId(), saved.getExerciseId(), saved.getSimulationId(), saved.getEtapeId());
+        return saved.getAnalyseVocale();
     }
 
     public Enregistrement retry(Long id) {
