@@ -8,6 +8,7 @@ import com.oraltrainer.classroomservice.dto.ProgressSummaryDto;
 import com.oraltrainer.classroomservice.dto.UtilisateurDto;
 import com.oraltrainer.classroomservice.entity.*;
 import com.oraltrainer.classroomservice.exception.ResourceNotFoundException;
+import com.oraltrainer.classroomservice.producer.ClassroomProducer;
 import com.oraltrainer.classroomservice.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +32,7 @@ public class ClassroomService {
     private final ProgressClient progressClient;
     private final ContentClient contentClient;
     private final UserClient userClient;
+    private final ClassroomProducer classroomProducer;
 
     public ClassroomService(
             EtablissementRepository etablissementRepository,
@@ -40,7 +42,8 @@ public class ClassroomService {
             CommentaireFormateurRepository commentaireRepository,
             ProgressClient progressClient,
             ContentClient contentClient,
-            UserClient userClient
+            UserClient userClient,
+            ClassroomProducer classroomProducer
     ) {
         this.etablissementRepository = etablissementRepository;
         this.classeRepository = classeRepository;
@@ -50,6 +53,7 @@ public class ClassroomService {
         this.progressClient = progressClient;
         this.contentClient = contentClient;
         this.userClient = userClient;
+        this.classroomProducer = classroomProducer;
     }
 
     // --- Établissements ---
@@ -225,7 +229,15 @@ public class ClassroomService {
             path.setDateAffectation(LocalDate.now());
         }
         classe.addParcours(path);
-        return parcoursRepository.save(path);
+        ParcoursAssigne saved = parcoursRepository.save(path);
+        classroomProducer.publishPathAssigned(
+                classeId,
+                saved.getId(),
+                saved.getCertificationId(),
+                saved.getSubjectIds(),
+                classe.getFormateurId()
+        );
+        return saved;
     }
 
     public ParcoursAssigne updatePath(Long classeId, Long pathId, ParcoursAssigne updated) {
@@ -263,7 +275,15 @@ public class ClassroomService {
             comment.setDateCreation(LocalDateTime.now());
         }
         classe.addCommentaire(comment);
-        return commentaireRepository.save(comment);
+        CommentaireFormateur saved = commentaireRepository.save(comment);
+        classroomProducer.publishTrainerCommentAdded(
+                classeId,
+                saved.getId(),
+                saved.getApprenantId(),
+                saved.getFormateurId(),
+                saved.getContenu()
+        );
+        return saved;
     }
 
     public CommentaireFormateur updateComment(Long classeId, Long commentId, CommentaireFormateur updated) {
