@@ -7,6 +7,7 @@ import com.oraltrainer.progressservice.dto.ExerciceDto;
 import com.oraltrainer.progressservice.dto.RecommendationDto;
 import com.oraltrainer.progressservice.entity.*;
 import com.oraltrainer.progressservice.exception.ResourceNotFoundException;
+import com.oraltrainer.progressservice.producer.ProgressProducer;
 import com.oraltrainer.progressservice.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +32,7 @@ public class ProgressService {
     private final AttestationRepository attestationRepository;
     private final ContentClient contentClient;
     private final ClassroomClient classroomClient;
+    private final ProgressProducer progressProducer;
 
     public ProgressService(
             ProgressionRepository progressionRepository,
@@ -39,7 +41,8 @@ public class ProgressService {
             AlerteProgressionRepository alerteRepository,
             AttestationRepository attestationRepository,
             ContentClient contentClient,
-            ClassroomClient classroomClient
+            ClassroomClient classroomClient,
+            ProgressProducer progressProducer
     ) {
         this.progressionRepository = progressionRepository;
         this.historiqueRepository = historiqueRepository;
@@ -48,6 +51,7 @@ public class ProgressService {
         this.attestationRepository = attestationRepository;
         this.contentClient = contentClient;
         this.classroomClient = classroomClient;
+        this.progressProducer = progressProducer;
     }
 
     // --- Progression ---
@@ -220,7 +224,15 @@ public class ProgressService {
         if (alerte.getDateCreation() == null) {
             alerte.setDateCreation(LocalDateTime.now());
         }
-        return alerteRepository.save(alerte);
+        AlerteProgression saved = alerteRepository.save(alerte);
+        progressProducer.publishAlertRaised(
+                saved.getId(),
+                uid,
+                saved.getFormateurId(),
+                saved.getType() != null ? saved.getType().name() : "ALERTE",
+                saved.getMessage()
+        );
+        return saved;
     }
 
     public AlerteProgression updateAlert(Long id, AlerteProgression updated) {
@@ -276,7 +288,15 @@ public class ProgressService {
         if (attestation.getDateEmission() == null) {
             attestation.setDateEmission(LocalDateTime.now());
         }
-        return attestationRepository.save(attestation);
+        Attestation saved = attestationRepository.save(attestation);
+        progressProducer.publishAttestationIssued(
+                saved.getId(),
+                uid,
+                saved.getCertificationId(),
+                saved.getNiveau() != null ? saved.getNiveau().name() : "B1",
+                saved.getCodeVerification()
+        );
+        return saved;
     }
 
     public void deleteAttestation(Long id) {
