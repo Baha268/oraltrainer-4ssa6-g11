@@ -5,6 +5,7 @@ import com.oraltrainer.userservice.entity.Role;
 import com.oraltrainer.userservice.entity.StatutCompte;
 import com.oraltrainer.userservice.entity.Utilisateur;
 import com.oraltrainer.userservice.exception.ResourceNotFoundException;
+import com.oraltrainer.userservice.producer.UserProducer;
 import com.oraltrainer.userservice.repository.RoleRepository;
 import com.oraltrainer.userservice.repository.UtilisateurRepository;
 import org.springframework.stereotype.Service;
@@ -25,10 +26,12 @@ public class UserService {
 
     private final UtilisateurRepository utilisateurRepository;
     private final RoleRepository roleRepository;
+    private final UserProducer userProducer;
 
-    public UserService(UtilisateurRepository utilisateurRepository, RoleRepository roleRepository) {
+    public UserService(UtilisateurRepository utilisateurRepository, RoleRepository roleRepository, UserProducer userProducer) {
         this.utilisateurRepository = utilisateurRepository;
         this.roleRepository = roleRepository;
+        this.userProducer = userProducer;
     }
 
     @Transactional(readOnly = true)
@@ -62,7 +65,9 @@ public class UserService {
         if (user.getDateCreation() == null) {
             user.setDateCreation(LocalDateTime.now());
         }
-        return utilisateurRepository.save(user);
+        Utilisateur saved = utilisateurRepository.save(user);
+        userProducer.publishUserRegistered(saved.getId(), saved.getEmail(), saved.getNom(), saved.getPrenom());
+        return saved;
     }
 
     public Utilisateur updateUser(Long id, Utilisateur updated) {
