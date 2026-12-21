@@ -1,6 +1,8 @@
 package com.oraltrainer.feedbackservice.exception;
 
 import feign.FeignException;
+import feign.RetryableException;
+import feign.codec.DecodeException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -41,10 +43,26 @@ public class GlobalExceptionHandler {
         return buildError(HttpStatus.CONFLICT, ex.getMessage());
     }
 
+    @ExceptionHandler(DecodeException.class)
+    public ResponseEntity<Map<String, Object>> handleDecodeException(DecodeException ex) {
+        return buildError(HttpStatus.BAD_GATEWAY, "Réponse JSON distante illisible : " + ex.getMessage());
+    }
+
+    @ExceptionHandler(RetryableException.class)
+    public ResponseEntity<Map<String, Object>> handleRetryableException(RetryableException ex) {
+        return buildError(HttpStatus.SERVICE_UNAVAILABLE, "Service distant arrêté ou inaccessible : " + ex.getMessage());
+    }
+
     @ExceptionHandler(FeignException.class)
     public ResponseEntity<Map<String, Object>> handleFeignException(FeignException ex) {
         if (ex.status() == 404) {
             return buildError(HttpStatus.NOT_FOUND, "Ressource distante introuvable : " + ex.getMessage());
+        }
+        if (ex.status() == 409) {
+            return buildError(HttpStatus.CONFLICT, "Conflit détecté sur le service distant : " + ex.getMessage());
+        }
+        if (ex.status() == 400) {
+            return buildError(HttpStatus.BAD_REQUEST, "Requête distante invalide : " + ex.getMessage());
         }
         return buildError(HttpStatus.SERVICE_UNAVAILABLE, "Service distant temporairement indisponible : " + ex.getMessage());
     }
