@@ -9,6 +9,7 @@ import com.oraltrainer.feedbackservice.dto.GrilleEvaluationDto;
 import com.oraltrainer.feedbackservice.dto.TranscriptionDto;
 import com.oraltrainer.feedbackservice.entity.*;
 import com.oraltrainer.feedbackservice.exception.ResourceNotFoundException;
+import com.oraltrainer.feedbackservice.producer.FeedbackProducer;
 import com.oraltrainer.feedbackservice.repository.CorrectionRepository;
 import com.oraltrainer.feedbackservice.repository.FeedbackRepository;
 import com.oraltrainer.feedbackservice.repository.RecommandationRepository;
@@ -30,19 +31,22 @@ public class FeedbackService {
     private final RecommandationRepository recommandationRepository;
     private final RecordingClient recordingClient;
     private final ContentClient contentClient;
+    private final FeedbackProducer feedbackProducer;
 
     public FeedbackService(
             FeedbackRepository feedbackRepository,
             CorrectionRepository correctionRepository,
             RecommandationRepository recommandationRepository,
             RecordingClient recordingClient,
-            ContentClient contentClient
+            ContentClient contentClient,
+            FeedbackProducer feedbackProducer
     ) {
         this.feedbackRepository = feedbackRepository;
         this.correctionRepository = correctionRepository;
         this.recommandationRepository = recommandationRepository;
         this.recordingClient = recordingClient;
         this.contentClient = contentClient;
+        this.feedbackProducer = feedbackProducer;
     }
 
     @Transactional(readOnly = true)
@@ -100,7 +104,9 @@ public class FeedbackService {
         feedback.setScoresCriteres(feedback.getScoresCriteres());
         feedback.setCorrections(feedback.getCorrections());
         feedback.setRecommandations(feedback.getRecommandations());
-        return feedbackRepository.save(feedback);
+        Feedback saved = feedbackRepository.save(feedback);
+        feedbackProducer.publishFeedbackGenerated(saved);
+        return saved;
     }
 
     public Feedback update(Long id, Feedback updated) {
@@ -129,7 +135,9 @@ public class FeedbackService {
         existing.setStatut(StatutFeedback.VALIDE);
         existing.setValidePar(formateurId);
         existing.setDateValidation(LocalDateTime.now());
-        return feedbackRepository.save(existing);
+        Feedback saved = feedbackRepository.save(existing);
+        feedbackProducer.publishFeedbackValidated(saved);
+        return saved;
     }
 
     public Feedback adjust(Long id, Long formateurId, Feedback adjustment) {
@@ -156,7 +164,9 @@ public class FeedbackService {
         existing.setStatut(StatutFeedback.AJUSTE);
         existing.setValidePar(formateurId);
         existing.setDateValidation(LocalDateTime.now());
-        return feedbackRepository.save(existing);
+        Feedback saved = feedbackRepository.save(existing);
+        feedbackProducer.publishFeedbackValidated(saved);
+        return saved;
     }
 
     public void delete(Long id) {
