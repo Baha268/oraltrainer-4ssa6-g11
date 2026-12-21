@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OralTrain v2 — Test Front-end &amp; Microservices</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div>
+        <span class="badge">OralTrain v2 · 4SSA6-G1</span>
+        <h1>Console Front-end — Communication Microservices</h1>
+        <p class="arch-flow">
+          Front-end (<code>:4200</code>) &rarr; API Gateway (<code>:8090</code>) &rarr; Eureka (<code>:8761</code>) &rarr; Microservices &amp; OpenFeign
+        </p>
+      </div>
+      <div class="header-actions">
+        <a href="http://localhost:8090/swagger-ui.html" target="_blank" class="btn btn-outline">Swagger UI</a>
+        <a href="http://localhost:8761/" target="_blank" class="btn btn-outline">Eureka</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="grid">
+      <div class="card">
+        <h2>1. Flux Métier Agrégés (Multi-Microservices)</h2>
+        <p class="hint">Chaque bouton envoie <strong>1 requête</strong> à l'API Gateway (<code>:8090</code>), qui déclenche des appels OpenFeign entre microservices.</p>
+        <div class="btn-list">
+          <button class="btn btn-primary" onclick="callApi('GET', '/api/classes/1/dashboard', 'classroom -> user + progress')">
+            Tableau de bord Classe <small>classroom &rarr; user + progress</small>
+          </button>
+          <button class="btn btn-primary" onclick="callApi('GET', '/api/feedbacks/1/context', 'feedback -> recording + content')">
+            Contexte Feedback <small>feedback &rarr; recording + content</small>
+          </button>
+          <button class="btn btn-primary" onclick="callApi('GET', '/api/simulations/1/details', 'simulation -> content')">
+            Détails Simulation <small>simulation &rarr; content</small>
+          </button>
+          <button class="btn btn-primary" onclick="callApi('GET', '/api/recommendations/1', 'progress -> content')">
+            Recommandations Apprenant <small>progress &rarr; content</small>
+          </button>
+          <button class="btn btn-primary" onclick="callApi('GET', '/api/recordings/check-step?simulationId=1&stepId=2', 'recording -> simulation')">
+            Vérifier Étape Audio <small>recording &rarr; simulation</small>
+          </button>
+          <button class="btn btn-primary" onclick="callApi('GET', '/api/notifications/recipient/1', 'notification -> user')">
+            Destinataire Notification <small>notification &rarr; user</small>
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>2. Tester toutes les communications (16 appels)</h2>
+        <p class="hint">Exécute automatiquement tous les endpoints OpenFeign &amp; HTTP à travers l'API Gateway.</p>
+        <button id="btn-run-all" class="btn btn-accent" onclick="runAllTests()">
+          Tester tout (16 appels)
+        </button>
+        <div id="batch-summary" class="batch-summary"></div>
+        <div class="table-wrap">
+          <table id="batch-table">
+            <thead>
+              <tr>
+                <th>Flux</th>
+                <th>Statut</th>
+                <th>Temps</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="card demo-card">
+      <h2>3. Démo Live : Modification sans duplication (<code>user-service</code> &rarr; <code>classroom-service</code>)</h2>
+      <p class="hint">
+        Modifiez le prénom de l'utilisateur #1 dans <code>user-service</code>, puis rechargez le tableau de bord de <code>classroom-service</code> pour constater la mise à jour en temps réel via OpenFeign.
+      </p>
+      <div class="demo-row">
+        <input id="prenom-input" type="text" value="Sarra-DEMO-WEB" placeholder="Nouveau prénom..." />
+        <button class="btn btn-secondary" onclick="updateUserPrenom()">
+          1. Modifier dans user-service (PUT /api/users/1)
+        </button>
+        <button class="btn btn-primary" onclick="callApi('GET', '/api/classes/1/dashboard', 'classroom -> user + progress')">
+          2. Lire dans classroom-service (Dashboard)
+        </button>
+        <button class="btn btn-outline-dark" onclick="restoreUserPrenom()">
+          Restaurer « Sarra »
+        </button>
+      </div>
+    </section>
+
+    <section class="card response-card">
+      <div class="response-header">
+        <h2>Réponse JSON en direct</h2>
+        <div id="meta-info" class="meta-info">Cliquez sur un bouton ci-dessus pour exécuter un appel.</div>
+      </div>
+      <pre id="json-output">{}</pre>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
