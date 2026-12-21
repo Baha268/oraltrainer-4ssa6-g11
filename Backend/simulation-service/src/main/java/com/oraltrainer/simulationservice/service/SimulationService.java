@@ -6,6 +6,7 @@ import com.oraltrainer.simulationservice.dto.SimulationDetailDto;
 import com.oraltrainer.simulationservice.dto.SujetOralDto;
 import com.oraltrainer.simulationservice.entity.*;
 import com.oraltrainer.simulationservice.exception.ResourceNotFoundException;
+import com.oraltrainer.simulationservice.producer.SimulationProducer;
 import com.oraltrainer.simulationservice.repository.EtapeSimulationRepository;
 import com.oraltrainer.simulationservice.repository.RelanceExaminateurRepository;
 import com.oraltrainer.simulationservice.repository.SimulationRepository;
@@ -28,17 +29,20 @@ public class SimulationService {
     private final EtapeSimulationRepository etapeRepository;
     private final RelanceExaminateurRepository relanceRepository;
     private final ContentClient contentClient;
+    private final SimulationProducer simulationProducer;
 
     public SimulationService(
             SimulationRepository simulationRepository,
             EtapeSimulationRepository etapeRepository,
             RelanceExaminateurRepository relanceRepository,
-            ContentClient contentClient
+            ContentClient contentClient,
+            SimulationProducer simulationProducer
     ) {
         this.simulationRepository = simulationRepository;
         this.etapeRepository = etapeRepository;
         this.relanceRepository = relanceRepository;
         this.contentClient = contentClient;
+        this.simulationProducer = simulationProducer;
     }
 
     @Transactional(readOnly = true)
@@ -207,7 +211,10 @@ public class SimulationService {
         if (sim.getDateFin() == null) {
             sim.setDateFin(LocalDateTime.now());
         }
-        return simulationRepository.save(sim).getNoteEstimee();
+        Simulation saved = simulationRepository.save(sim);
+        String niveau = input.getNiveauEstime() != null ? input.getNiveauEstime().name() : "B1";
+        simulationProducer.publishSimulationCompleted(saved.getId(), saved.getUserId(), input.getScoreGlobal(), niveau);
+        return saved.getNoteEstimee();
     }
 
     private EtapeSimulation findStepInSimulation(Simulation sim, Long stepId) {
