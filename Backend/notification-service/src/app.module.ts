@@ -9,6 +9,7 @@ import {
 } from './notification.controller';
 import { NotificationService } from './notification.service';
 import { UserClient } from './clientfeign/user.client';
+import { RabbitMQConsumer } from './rabbitmq/rabbitmq.consumer';
 
 @Module({
   imports: [],
@@ -20,6 +21,6 @@ import { UserClient } from './clientfeign/user.client';
     TemplatesController,
     EventsController,
   ],
-  providers: [NotificationService, UserClient],
+  providers: [NotificationService, UserClient, RabbitMQConsumer],
 })
 export class AppModule {}

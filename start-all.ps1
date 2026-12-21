@@ -90,8 +90,8 @@ $clients = @(
     @{ Name = "content-service";    Args = @("--server.port=8092");    Suffix = "-8092" },
     @{ Name = "recording-service";  Args = @();                        Suffix = "" },
     @{ Name = "simulation-service"; Args = @();                        Suffix = "" },
-    @{ Name = "feedback-service";   Args = @();                        Suffix = "" },
     @{ Name = "progress-service";   Args = @();                        Suffix = "" },
+    @{ Name = "feedback-service";   Args = @();                        Suffix = "" },
     @{ Name = "classroom-service";  Args = @();                        Suffix = "" },
     @{ Name = "api-gateway";        Args = @();                        Suffix = "" }
 )
