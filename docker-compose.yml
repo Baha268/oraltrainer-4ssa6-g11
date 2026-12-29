@@ -1,0 +1,156 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: oraltrain-rabbitmq
+    ports:
+      - "5673:5672"
+      - "15673:15672"
+
+  eureka-server:
+    build: ./Backend/eureka-server
+    image: 2022501/eureka-server:1.0.0
+    container_name: oraltrain-eureka
+    ports:
+      - "8761:8761"
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+
+  config-server:
+    build: ./Backend/config-server
+    image: 2022501/config-server:1.0.0
+    container_name: oraltrain-config
+    ports:
+      - "8888:8888"
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+    depends_on:
+      - eureka-server
+
+  user-service:
+    build: ./Backend/user-service
+    image: 2022501/user-service:1.0.0
+    container_name: oraltrain-user
+    ports:
+      - "18091:8091"
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - SPRING_RABBITMQ_HOST=rabbitmq
+    depends_on:
+      - eureka-server
+      - config-server
+      - rabbitmq
+
+  content-service:
+    build: ./Backend/content-service
+    image: 2022501/content-service:1.0.0
+    container_name: oraltrain-content
+    ports:
+      - "8082:8082"
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+    depends_on:
+      - eureka-server
+      - config-server
+
+  recording-service:
+    build: ./Backend/recording-service
+    image: 2022501/recording-service:1.0.0
+    container_name: oraltrain-recording
+    ports:
+      - "8083:8083"
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - SPRING_RABBITMQ_HOST=rabbitmq
+    depends_on:
+      - eureka-server
+      - config-server
+      - rabbitmq
+
+  simulation-service:
+    build: ./Backend/simulation-service
+    image: 2022501/simulation-service:1.0.0
+    container_name: oraltrain-simulation
+    ports:
+      - "8084:8084"
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - SPRING_RABBITMQ_HOST=rabbitmq
+    depends_on:
+      - eureka-server
+      - config-server
+      - rabbitmq
+
+  feedback-service:
+    build: ./Backend/feedback-service
+    image: 2022501/feedback-service:1.0.0
+    container_name: oraltrain-feedback
+    ports:
+      - "8085:8085"
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - SPRING_RABBITMQ_HOST=rabbitmq
+    depends_on:
+      - eureka-server
+      - config-server
+      - rabbitmq
+
+  progress-service:
+    build: ./Backend/progress-service
+    image: 2022501/progress-service:1.0.0
+    container_name: oraltrain-progress
+    ports:
+      - "8086:8086"
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - SPRING_RABBITMQ_HOST=rabbitmq
+    depends_on:
+      - eureka-server
+      - config-server
+      - rabbitmq
+
+  classroom-service:
+    build: ./Backend/classroom-service
+    image: 2022501/classroom-service:1.0.0
+    container_name: oraltrain-classroom
+    ports:
+      - "8089:8089"
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - SPRING_RABBITMQ_HOST=rabbitmq
+    depends_on:
+      - eureka-server
+      - config-server
+      - rabbitmq
+
+  notification-service:
+    build: ./Backend/notification-service
+    image: 2022501/notification-service:1.0.0
+    container_name: oraltrain-notification
+    ports:
+      - "8088:8088"
+    environment:
+      - EUREKA_HOST=eureka-server
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672
+    depends_on:
+      - eureka-server
+      - rabbitmq
+
+  api-gateway:
+    build: ./Backend/api-gateway
+    image: 2022501/api-gateway:1.0.0
+    container_name: oraltrain-gateway
+    ports:
+      - "8090:8090"
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+    depends_on:
+      - eureka-server
+      - config-server
