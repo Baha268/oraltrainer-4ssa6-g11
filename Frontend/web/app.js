@@ -1,4 +1,44 @@
 const GATEWAY_URL = 'http://localhost:8090';
+const KEYCLOAK_TOKEN_URL = 'http://localhost:8099/realms/OralTrainRealm/protocol/openid-connect/token';
+let keycloakAccessToken = null;
+
+async function toggleKeycloakToken() {
+  const btn = document.getElementById('btn-keycloak-token');
+  const metaEl = document.getElementById('meta-info');
+  const outEl = document.getElementById('json-output');
+
+  if (keycloakAccessToken) {
+    keycloakAccessToken = null;
+    btn.textContent = '🔑 Obtenir Token Keycloak';
+    metaEl.innerHTML = '<span class="err">Token supprimé</span> · Les prochains appels renverront 401 Unauthorized.';
+    outEl.textContent = '';
+    return;
+  }
+
+  try {
+    const body = new URLSearchParams({
+      grant_type: 'client_credentials',
+      client_id: 'gateway',
+      client_secret: 'oraltrain-gateway-secret',
+    });
+    const resp = await fetch(KEYCLOAK_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+    });
+    const data = await resp.json();
+    if (!resp.ok || !data.access_token) {
+      throw new Error(JSON.stringify(data));
+    }
+    keycloakAccessToken = data.access_token;
+    btn.textContent = '🔓 Token JWT actif (Cliquer pour retirer)';
+    metaEl.innerHTML = `<span class="ok">Token Keycloak récupéré</span> · Expire dans ${data.expires_in}s`;
+    outEl.textContent = JSON.stringify(data, null, 2);
+  } catch (err) {
+    metaEl.innerHTML = '<span class="err">Erreur Keycloak</span>';
+    outEl.textContent = String(err);
+  }
+}
 
 const ALL_TESTS = [
   { name: 'recording -> simulation (check-step)', path: '/api/recordings/check-step?simulationId=1&stepId=2' },
@@ -31,6 +71,9 @@ async function callApi(method, path, flowLabel, body = null) {
       method,
       headers: { Accept: 'application/json' },
     };
+    if (keycloakAccessToken) {
+      options.headers['Authorization'] = `Bearer ${keycloakAccessToken}`;
+    }
     if (body !== null) {
       options.headers['Content-Type'] = 'application/json';
       options.body = JSON.stringify(body);
