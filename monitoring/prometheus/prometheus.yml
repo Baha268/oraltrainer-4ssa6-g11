@@ -8,7 +8,7 @@ scrape_configs:
     metrics_path: '/actuator/prometheus'
     honor_labels: true
     static_configs:
-      - targets: ['host.docker.internal:8761']
+      - targets: ['eureka-server:8761']
         labels:
           application: 'eureka-server'
 
@@ -16,13 +16,16 @@ scrape_configs:
     metrics_path: '/actuator/prometheus'
     honor_labels: true
     eureka_sd_configs:
-      - server: 'http://host.docker.internal:8761/eureka'
+      - server: 'http://eureka-server:8761/eureka'
         refresh_interval: 10s
     relabel_configs:
       - source_labels: [__meta_eureka_app_name]
         action: lowercase
         target_label: application
-      - source_labels: [__address__]
-        regex: '.*:([0-9]+)'
-        replacement: 'host.docker.internal:${1}'
+      # Adresse du conteneur annoncée à Eureka : chaque instance est lue séparément, sans passer par les ports du PC
+      - source_labels: [__meta_eureka_app_instance_ip_addr, __meta_eureka_app_instance_port]
+        separator: ':'
         target_label: __address__
+      - source_labels: [__meta_eureka_app_instance_ip_addr, __meta_eureka_app_instance_port]
+        separator: ':'
+        target_label: instance
