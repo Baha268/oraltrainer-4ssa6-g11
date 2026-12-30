@@ -1,5 +1,8 @@
 package com.oraltrainer.simulationservice.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.oraltrainer.simulationservice.dto.SimulationUpdateRequest;
 import com.oraltrainer.simulationservice.clientfeign.ContentClient;
 import com.oraltrainer.simulationservice.dto.CertificationDto;
 import com.oraltrainer.simulationservice.dto.SimulationDetailDto;
@@ -7,7 +10,6 @@ import com.oraltrainer.simulationservice.dto.SujetOralDto;
 import com.oraltrainer.simulationservice.entity.*;
 import com.oraltrainer.simulationservice.exception.ResourceNotFoundException;
 import com.oraltrainer.simulationservice.producer.SimulationProducer;
-import com.oraltrainer.simulationservice.repository.EtapeSimulationRepository;
 import com.oraltrainer.simulationservice.repository.RelanceExaminateurRepository;
 import com.oraltrainer.simulationservice.repository.SimulationRepository;
 import org.springframework.stereotype.Service;
@@ -15,8 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Service métier d'orchestration des examens blancs en 3 étapes, relances et note estimée.
@@ -26,23 +30,26 @@ import java.util.Map;
 public class SimulationService {
 
     private final SimulationRepository simulationRepository;
-    private final EtapeSimulationRepository etapeRepository;
     private final RelanceExaminateurRepository relanceRepository;
     private final ContentClient contentClient;
     private final SimulationProducer simulationProducer;
+    private final RelanceGenerator relanceGenerator;
+    private final ObjectMapper objectMapper;
 
     public SimulationService(
             SimulationRepository simulationRepository,
-            EtapeSimulationRepository etapeRepository,
             RelanceExaminateurRepository relanceRepository,
             ContentClient contentClient,
-            SimulationProducer simulationProducer
+            SimulationProducer simulationProducer,
+            RelanceGenerator relanceGenerator,
+            ObjectMapper objectMapper
     ) {
         this.simulationRepository = simulationRepository;
-        this.etapeRepository = etapeRepository;
         this.relanceRepository = relanceRepository;
         this.contentClient = contentClient;
         this.simulationProducer = simulationProducer;
+        this.relanceGenerator = relanceGenerator;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional(readOnly = true)
@@ -75,6 +82,9 @@ public class SimulationService {
 
     public Simulation create(Simulation simulation) {
         simulation.setStatut(StatutSimulation.CREEE);
+        simulation.setDateDebut(null);
+        simulation.setDateFin(null);
+        simulation.setNoteEstimee(null);
         SujetOralDto sujet = contentClient.getSubjectById(simulation.getSubjectId());
         int prepDuration = (sujet != null && sujet.getDureePreparationSec() > 0)
                 ? sujet.getDureePreparationSec()
@@ -84,18 +94,18 @@ public class SimulationService {
             simulation.addEtape(buildDefaultStep(TypeEtape.MONOLOGUE, 2, 300));
             simulation.addEtape(buildDefaultStep(TypeEtape.INTERACTION, 3, 420));
         } else {
-            simulation.setEtapes(simulation.getEtapes());
+            simulation.getEtapes().forEach(etape -> etape.setStatut(StatutEtape.EN_ATTENTE));
         }
         return simulationRepository.save(simulation);
     }
 
-    public Simulation update(Long id, Simulation updated) {
+    public Simulation update(Long id, SimulationUpdateRequest updated) {
         Simulation existing = findById(id);
-        existing.setUserId(updated.getUserId());
-        existing.setCertificationId(updated.getCertificationId());
-        existing.setSubjectId(updated.getSubjectId());
-        if (updated.getStatut() != null) {
-            existing.setStatut(updated.getStatut());
+        existing.setUserId(updated.userId());
+        existing.setCertificationId(updated.certificationId());
+        existing.setSubjectId(updated.subjectId());
+        if (updated.statut() != null) {
+            existing.setStatut(updated.statut());
         }
         return simulationRepository.save(existing);
     }
@@ -106,7 +116,7 @@ public class SimulationService {
     }
 
     public Simulation start(Long id) {
-        Simulation sim = findById(id);
+        Simulation sim = findForUpdate(id);
         if (sim.getStatut() != StatutSimulation.CREEE) {
             throw new IllegalStateException("La simulation ne peut être démarrée que depuis l'état CREEE");
         }
@@ -119,12 +129,17 @@ public class SimulationService {
     }
 
     public Simulation completeStep(Long simId, Long stepId, Long recordingId) {
-        Simulation sim = findById(simId);
+        Simulation sim = findForUpdate(simId);
         EtapeSimulation current = findStepInSimulation(sim, stepId);
-        current.setStatut(StatutEtape.TERMINEE);
-        if (recordingId != null) {
-            current.setRecordingId(recordingId);
+        if (sim.getStatut() != StatutSimulation.EN_COURS || current.getStatut() != StatutEtape.EN_COURS) {
+            throw new IllegalStateException("Seule l'étape en cours d'une simulation démarrée peut être terminée (simulation : "
+                    + sim.getStatut() + ", étape : " + current.getStatut() + ")");
         }
+        if (current.getType() != TypeEtape.PREPARATION && recordingId == null) {
+            throw new IllegalArgumentException("L'étape " + current.getType() + " se termine avec son enregistrement : paramètre recordingId obligatoire");
+        }
+        current.setStatut(StatutEtape.TERMINEE);
+        current.setRecordingId(recordingId);
 
         EtapeSimulation next = sim.getEtapes().stream()
                 .filter(e -> e.getOrdre() > current.getOrdre())
@@ -133,11 +148,65 @@ public class SimulationService {
 
         if (next != null) {
             next.setStatut(StatutEtape.EN_COURS);
+            if (next.getType() == TypeEtape.INTERACTION && next.getRelances().isEmpty()) {
+                relanceGenerator.generer(contentClient.getSubjectById(sim.getSubjectId())).forEach(next::addRelance);
+            }
         } else {
             sim.setStatut(StatutSimulation.EN_ATTENTE_FEEDBACK);
             sim.setDateFin(LocalDateTime.now());
+            finalizeIfComplete(sim);
         }
         return simulationRepository.save(sim);
+    }
+
+    /**
+     * Message feedback.generated : la note est gardée sur l'étape même si l'examen est encore en cours.
+     * Le résultat final est calculé quand toutes les étapes orales sont notées, quel que soit l'ordre d'arrivée.
+     */
+    public void applyFeedback(Long simId, Long etapeId, Long recordingId, double score) {
+        Simulation sim = findForUpdate(simId);
+        Optional<EtapeSimulation> step = sim.getEtapes().stream()
+                .filter(e -> etapeId != null ? e.getId().equals(etapeId) : recordingId != null && recordingId.equals(e.getRecordingId()))
+                .findFirst();
+        if (step.isEmpty() || sim.getStatut() == StatutSimulation.TERMINEE) {
+            return;
+        }
+        step.get().setScoreFeedback(score);
+        finalizeIfComplete(sim);
+        simulationRepository.save(sim);
+    }
+
+    private void finalizeIfComplete(Simulation sim) {
+        List<EtapeSimulation> oral = sim.getEtapes().stream().filter(e -> e.getType() != TypeEtape.PREPARATION).toList();
+        boolean allScored = !oral.isEmpty() && oral.stream().allMatch(e -> e.getScoreFeedback() != null);
+        if (sim.getStatut() != StatutSimulation.EN_ATTENTE_FEEDBACK || !allScored) {
+            return;
+        }
+        double average = oral.stream().mapToDouble(EtapeSimulation::getScoreFeedback).average().orElse(0);
+        double score = Math.round(average * 10.0) / 10.0;
+        NoteEstimee note = sim.getNoteEstimee() != null ? sim.getNoteEstimee() : new NoteEstimee();
+        note.setScoreGlobal(score);
+        note.setNiveauEstime(BaremeCecrl.niveau(score));
+        note.setDetailParCritere(detailByStep(oral));
+        note.setDateCalcul(LocalDateTime.now());
+        sim.setNoteEstimee(note);
+        sim.setStatut(StatutSimulation.TERMINEE);
+        simulationProducer.publishSimulationCompleted(sim.getId(), sim.getUserId(), score, note.getNiveauEstime().name());
+    }
+
+    private String detailByStep(List<EtapeSimulation> steps) {
+        Map<String, Double> detail = new LinkedHashMap<>();
+        steps.forEach(step -> detail.put(step.getType().name(), step.getScoreFeedback()));
+        try {
+            return objectMapper.writeValueAsString(detail);
+        } catch (JsonProcessingException ex) {
+            throw new IllegalArgumentException("Détail de note illisible", ex);
+        }
+    }
+
+    private Simulation findForUpdate(Long id) {
+        return simulationRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Simulation introuvable : id=" + id));
     }
 
     @Transactional(readOnly = true)
@@ -175,8 +244,7 @@ public class SimulationService {
             prompt.setDateEmission(LocalDateTime.now());
         }
         step.addRelance(prompt);
-        etapeRepository.save(step);
-        return prompt;
+        return relanceRepository.save(prompt);
     }
 
     public void deletePrompt(Long simId, Long stepId, Long promptId) {
@@ -212,8 +280,7 @@ public class SimulationService {
             sim.setDateFin(LocalDateTime.now());
         }
         Simulation saved = simulationRepository.save(sim);
-        String niveau = input.getNiveauEstime() != null ? input.getNiveauEstime().name() : "B1";
-        simulationProducer.publishSimulationCompleted(saved.getId(), saved.getUserId(), input.getScoreGlobal(), niveau);
+        simulationProducer.publishSimulationCompleted(saved.getId(), saved.getUserId(), input.getScoreGlobal(), input.getNiveauEstime().name());
         return saved.getNoteEstimee();
     }
 

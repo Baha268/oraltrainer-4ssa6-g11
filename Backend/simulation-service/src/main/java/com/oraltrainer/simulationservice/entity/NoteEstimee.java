@@ -1,5 +1,9 @@
 package com.oraltrainer.simulationservice.entity;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotNull;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 
@@ -11,12 +15,16 @@ import java.time.LocalDateTime;
 @Entity
 public class NoteEstimee {
 
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @DecimalMin("0")
+    @DecimalMax("20")
     private double scoreGlobal;
 
+    @NotNull
     @Enumerated(EnumType.STRING)
     private NiveauCECRL niveauEstime;
 

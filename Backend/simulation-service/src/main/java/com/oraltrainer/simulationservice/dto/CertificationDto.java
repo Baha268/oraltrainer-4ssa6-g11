@@ -33,4 +33,10 @@ public class CertificationDto {
 
     public int getNbEpreuvesRequises() { return nbEpreuvesRequises; }
     public void setNbEpreuvesRequises(int nbEpreuvesRequises) { this.nbEpreuvesRequises = nbEpreuvesRequises; }
+
+    /** Vrai lorsque content-service n'a pas répondu (fallback OpenFeign). */
+    private boolean indisponible;
+
+    public boolean isIndisponible() { return indisponible; }
+    public void setIndisponible(boolean indisponible) { this.indisponible = indisponible; }
 }

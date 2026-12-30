@@ -1,12 +1,14 @@
 package com.oraltrainer.simulationservice.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
+import com.oraltrainer.simulationservice.dto.SimulationUpdateRequest;
+import com.oraltrainer.simulationservice.config.RestResponses;
 import com.oraltrainer.simulationservice.dto.SimulationDetailDto;
 import com.oraltrainer.simulationservice.entity.*;
 import com.oraltrainer.simulationservice.service.SimulationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -48,12 +50,14 @@ public class SimulationController {
     @PostMapping
     @Operation(summary = "Créer une simulation (initialise automatiquement les 3 étapes)")
     public ResponseEntity<Simulation> create(@Valid @RequestBody Simulation simulation) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(simulationService.create(simulation));
+        Simulation created = simulationService.create(simulation);
+        return RestResponses.created(created, created.getId());
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PutMapping("/{id}")
     @Operation(summary = "Mettre à jour une simulation")
-    public Simulation update(@PathVariable Long id, @Valid @RequestBody Simulation simulation) {
+    public Simulation update(@PathVariable Long id, @Valid @RequestBody SimulationUpdateRequest simulation) {
         return simulationService.update(id, simulation);
     }
 
@@ -92,6 +96,7 @@ public class SimulationController {
         return simulationService.getPrompts(id, stepId);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PostMapping("/{id}/steps/{stepId}/prompts")
     @Operation(summary = "Ajouter une relance examinateur (étape INTERACTION uniquement)")
     public ResponseEntity<RelanceExaminateur> addPrompt(
@@ -99,7 +104,8 @@ public class SimulationController {
             @PathVariable Long stepId,
             @Valid @RequestBody RelanceExaminateur prompt
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(simulationService.addPrompt(id, stepId, prompt));
+        RelanceExaminateur created = simulationService.addPrompt(id, stepId, prompt);
+        return RestResponses.created(created, created.getId());
     }
 
     @DeleteMapping("/{id}/steps/{stepId}/prompts/{promptId}")
@@ -119,9 +125,10 @@ public class SimulationController {
         return simulationService.getResult(id);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PutMapping("/{id}/result")
     @Operation(summary = "Enregistrer la note estimée et clôturer la simulation")
-    public NoteEstimee upsertResult(@PathVariable Long id, @RequestBody NoteEstimee noteEstimee) {
+    public NoteEstimee upsertResult(@PathVariable Long id, @Valid @RequestBody NoteEstimee noteEstimee) {
         return simulationService.upsertResult(id, noteEstimee);
     }
 }

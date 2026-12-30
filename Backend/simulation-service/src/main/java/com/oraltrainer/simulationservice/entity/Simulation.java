@@ -1,10 +1,12 @@
 package com.oraltrainer.simulationservice.entity;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import org.hibernate.annotations.Fetch;
 import org.hibernate.annotations.FetchMode;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,6 +17,7 @@ import java.util.List;
 @Entity
 public class Simulation {
 
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -67,15 +70,28 @@ public class Simulation {
     public LocalDateTime getDateDebut() { return dateDebut; }
     public void setDateDebut(LocalDateTime dateDebut) { this.dateDebut = dateDebut; }
 
+    /** Temps de préparation restant, calculé par le serveur : recharger la page ne redonne pas de temps. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    public Long getPreparationRestanteSec() {
+        if (dateDebut == null) {
+            return null;
+        }
+        return etapes.stream()
+                .filter(etape -> etape.getType() == TypeEtape.PREPARATION && etape.getStatut() == StatutEtape.EN_COURS)
+                .findFirst()
+                .map(etape -> Math.max(0, etape.getDureeMaxSec() - Duration.between(dateDebut, LocalDateTime.now()).toSeconds()))
+                .orElse(null);
+    }
+
     public LocalDateTime getDateFin() { return dateFin; }
     public void setDateFin(LocalDateTime dateFin) { this.dateFin = dateFin; }
 
     public List<EtapeSimulation> getEtapes() { return etapes; }
     public void setEtapes(List<EtapeSimulation> etapes) {
+        // Copie avant clear() : la liste reçue peut être celle de l'entité elle-même
+        List<EtapeSimulation> copie = etapes != null ? new ArrayList<>(etapes) : new ArrayList<>();
         this.etapes.clear();
-        if (etapes != null) {
-            etapes.forEach(this::addEtape);
-        }
+        copie.forEach(this::addEtape);
     }
 
     public NoteEstimee getNoteEstimee() { return noteEstimee; }

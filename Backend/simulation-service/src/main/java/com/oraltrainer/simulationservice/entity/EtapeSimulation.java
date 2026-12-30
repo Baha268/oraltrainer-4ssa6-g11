@@ -1,5 +1,6 @@
 package com.oraltrainer.simulationservice.entity;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
@@ -15,6 +16,7 @@ import java.util.List;
 @Entity
 public class EtapeSimulation {
 
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -32,6 +34,10 @@ public class EtapeSimulation {
     private StatutEtape statut = StatutEtape.EN_ATTENTE;
 
     private Long recordingId;
+
+    /** Note /20 du feedback reçu par RabbitMQ pour l'enregistrement de cette étape. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Double scoreFeedback;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "simulation_id")
@@ -66,14 +72,16 @@ public class EtapeSimulation {
     public Long getRecordingId() { return recordingId; }
     public void setRecordingId(Long recordingId) { this.recordingId = recordingId; }
 
+    public Double getScoreFeedback() { return scoreFeedback; }
+    public void setScoreFeedback(Double scoreFeedback) { this.scoreFeedback = scoreFeedback; }
     public Simulation getSimulation() { return simulation; }
     public void setSimulation(Simulation simulation) { this.simulation = simulation; }
 
     public List<RelanceExaminateur> getRelances() { return relances; }
     public void setRelances(List<RelanceExaminateur> relances) {
+        // Copie avant clear() : la liste reçue peut être celle de l'entité elle-même
+        List<RelanceExaminateur> copie = relances != null ? new ArrayList<>(relances) : new ArrayList<>();
         this.relances.clear();
-        if (relances != null) {
-            relances.forEach(this::addRelance);
-        }
+        copie.forEach(this::addRelance);
     }
 }
