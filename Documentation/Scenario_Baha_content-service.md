@@ -61,10 +61,10 @@ Les mots de passe sont dans `Backend/keycloak/OralTrainRealm-realm.json`.
 2. L'exercice apparaît en **Brouillon**.
 3. Fenêtre `sarra` : recharger « Exercices ». Il n'y est pas.
 4. Fenêtre `baha` : cliquer sur **Publier**.
-5. Fenêtre `sarra` : recharger. L'exercice est là.
+5. Fenêtre `sarra` : recharger. L'exercice est là, et **Notifications** affiche « Nouvel exercice ».
 
 **Dire :**
-> « Un exercice a un cycle de vie : brouillon, publié, archivé. Le formateur prépare tranquillement, l'apprenant ne voit que ce qui est publié. L'application n'appelle jamais mon service directement : tout passe par la gateway. »
+> « Un exercice a un cycle de vie : brouillon, publié, archivé. Le formateur prépare tranquillement, l'apprenant ne voit que ce qui est publié. L'application n'appelle jamais mon service directement : tout passe par la gateway. Et à la publication, j'envoie un événement `exercise.published` dans RabbitMQ : tous les apprenants sont prévenus. »
 
 ### Étape 3 : l'API et la règle métier dans Swagger (1 min 30)
 
@@ -179,6 +179,20 @@ docker start oraltrain-content oraltrain-content-2
 
 Il faut environ 25 secondes pour retrouver les deux. **Attendez ce retour avant de laisser la parole**, car les examens et les feedbacks de vos camarades utilisent le catalogue.
 
+### « Et avec RabbitMQ, que se passe-t-il si le consommateur est arrêté ? »
+
+```powershell
+docker stop oraltrain-notification
+```
+
+Publier un exercice dans l'application, puis ouvrir http://localhost:15673 (`guest` / `guest`), **Queues and Streams** : `notification.events.queue` indique **Ready = 1**.
+
+```powershell
+docker start oraltrain-notification
+```
+
+La notification arrive chez Sarra dès que le service est revenu : le message attendait.
+
 ---
 
 ## 4. Questions probables
@@ -193,11 +207,17 @@ Il faut environ 25 secondes pour retrouver les deux. **Attendez ce retour avant 
 
 **Quels codes HTTP utilisez-vous ?** `201` création, `204` suppression, `400` données invalides, `401`/`403` sécurité, `404` inconnu, `409` conflit (par exemple un code de certification déjà pris).
 
-**Pourquoi votre service n'utilise-t-il ni RabbitMQ ni OpenFeign ?** Il n'a besoin de personne : il répond aux autres. Ils ont besoin de la réponse pour continuer, donc l'appel est synchrone. OpenFeign est de leur côté.
+**Quels événements publiez-vous ?** Deux : `exercise.published` et `subject.published`. Ils partent une seule fois, quand l'état passe à « Publié ». Un brouillon, une modification ou une deuxième publication n'envoie rien. → `ContentService.vientDEtrePublie`, `producer/ContentProducer.java`
+
+**Comment savez-vous qui prévenir ?** Je ne le sais pas, et ce n'est pas mon rôle : le catalogue ne connaît pas les apprenants. `notification-service` reçoit l'événement et demande la liste à `user-service`.
+
+**Et si RabbitMQ est arrêté ?** L'exercice est publié quand même, en 8 secondes environ. Seule la notification est perdue, et l'erreur est notée dans les journaux. Mon service reste `UP`. → `config/MessagerieHealthIndicator.java`
+
+**Pourquoi n'utilisez-vous pas OpenFeign ?** Je n'ai besoin d'aucun autre service. Ce sont eux qui m'appellent, et ils ont besoin de la réponse pour continuer : l'appel est donc synchrone. OpenFeign est de leur côté.
 
 **Les deux instances partagent-elles les données ?** Oui, la même base MySQL `content_db`. Sinon, un exercice créé sur l'une serait invisible sur l'autre. La deuxième démarre après la première, qui crée les tables.
 
-**Comment testez-vous ?** 12 tests avec MockMvc : `401`, `403`, `404`, la règle des 100 % et la modification partielle. → `mvn test -pl Backend/content-service`
+**Comment testez-vous ?** 14 tests avec MockMvc : `401`, `403`, `404`, la règle des 100 %, la modification partielle et les événements envoyés. → `mvn test -pl Backend/content-service`
 
 ### Sur la répartition et les pannes
 
@@ -225,6 +245,7 @@ Il faut environ 25 secondes pour retrouver les deux. **Attendez ce retour avant 
 
 - **Le filtre des exercices se fait en Java**, après avoir lu toute la table. C'est suffisant pour un petit catalogue ; sinon, j'écrirais une requête dans le repository.
 - **C'est l'application qui demande les exercices publiés** (`?statut=PUBLIE`). Un apprenant qui appelle l'API sans ce filtre voit aussi les brouillons. Je le corrigerais dans le service, selon le rôle.
+- **Si RabbitMQ est arrêté au moment de publier, l'annonce est perdue.** Pour ne rien perdre, il faudrait enregistrer l'événement en base et le renvoyer plus tard.
 - **Une grille sans aucun critère est acceptée** : la règle des 100 % ne s'applique que s'il y a des critères.
 
 ---

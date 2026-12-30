@@ -37,6 +37,7 @@ Une partie commune, puis une fiche par membre. Lisez le fichier cité avant de r
 - **Quel algorithme répartit la charge ?** `RandomLoadBalancer`, pour ce service uniquement (`ContentLoadBalancerConfig.java` dans la gateway). Les autres gardent le *round robin* par défaut.
 - **Que fait la gateway si l'instance choisie est morte ?** Elle met cette instance de côté pendant 10 secondes (`InstancesEnPanneSupplier.java`), et le filtre `Retry` rejoue le `GET` sur l'autre. Seulement les `GET` : rejouer un `POST` pourrait créer deux fois la même donnée.
 - **Quelle règle vérifie une grille ?** La somme des pondérations doit faire 100 %, sinon `400`.
+- **Quels événements RabbitMQ publiez-vous ?** `exercise.published` et `subject.published`, une seule fois, quand l'état passe à « Publié ». `notification-service` prévient tous les apprenants.
 - **À quoi sert l'indicateur `catalogue` ?** Il compte sujets et exercices. Si la base ne répond plus, `health` passe `DOWN` et Eureka n'envoie plus de trafic.
 
 ## Ala Salem : `recording-service`
