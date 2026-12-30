@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * Client OpenFeign pour retrouver la classe et le formateur d'un apprenant auprès de classroom-service.
  */
-@FeignClient(name = "classroom-service")
+@FeignClient(name = "classroom-service", fallbackFactory = ClassroomClientFallback.class)
 public interface ClassroomClient {
 
     @GetMapping("/api/classes/by-learner/{userId}")

@@ -1,5 +1,9 @@
 package com.oraltrainer.progressservice.service;
 
+import com.oraltrainer.progressservice.dto.AlerteUpdateRequest;
+import com.oraltrainer.progressservice.dto.CertificationDto;
+import com.oraltrainer.progressservice.dto.ObjectifUpdateRequest;
+import com.oraltrainer.progressservice.dto.ProgressionUpdateRequest;
 import com.oraltrainer.progressservice.clientfeign.ClassroomClient;
 import com.oraltrainer.progressservice.clientfeign.ContentClient;
 import com.oraltrainer.progressservice.dto.ClasseDto;
@@ -9,11 +13,12 @@ import com.oraltrainer.progressservice.entity.*;
 import com.oraltrainer.progressservice.exception.ResourceNotFoundException;
 import com.oraltrainer.progressservice.producer.ProgressProducer;
 import com.oraltrainer.progressservice.repository.*;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.Comparator;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -25,6 +30,10 @@ import java.util.UUID;
 @Transactional
 public class ProgressService {
 
+    /** Baisse (en points sur 20) qui déclenche une alerte au formateur, distribuée par le Config Server. */
+    @Value("${oraltrain.progress.seuil-baisse:2.0}")
+    private double seuilBaisse;
+
     private final ProgressionRepository progressionRepository;
     private final HistoriqueScoreRepository historiqueRepository;
     private final ObjectifRepository objectifRepository;
@@ -33,6 +42,7 @@ public class ProgressService {
     private final ContentClient contentClient;
     private final ClassroomClient classroomClient;
     private final ProgressProducer progressProducer;
+    private final ProgressCalculator progressCalculator;
 
     public ProgressService(
             ProgressionRepository progressionRepository,
@@ -42,7 +52,8 @@ public class ProgressService {
             AttestationRepository attestationRepository,
             ContentClient contentClient,
             ClassroomClient classroomClient,
-            ProgressProducer progressProducer
+            ProgressProducer progressProducer,
+            ProgressCalculator progressCalculator
     ) {
         this.progressionRepository = progressionRepository;
         this.historiqueRepository = historiqueRepository;
@@ -52,6 +63,7 @@ public class ProgressService {
         this.contentClient = contentClient;
         this.classroomClient = classroomClient;
         this.progressProducer = progressProducer;
+        this.progressCalculator = progressCalculator;
     }
 
     // --- Progression ---
@@ -71,24 +83,20 @@ public class ProgressService {
         if (progressionRepository.existsByUserId(progression.getUserId())) {
             throw new IllegalStateException("Une progression existe déjà pour userId=" + progression.getUserId());
         }
-        progression.setHistoriques(progression.getHistoriques());
-        progression.setObjectifs(progression.getObjectifs());
-        progression.setAlertes(progression.getAlertes());
-        progression.setAttestations(progression.getAttestations());
         return progressionRepository.save(progression);
     }
 
-    public Progression updateProgression(Long userId, Progression updated) {
+    public Progression updateProgression(Long userId, ProgressionUpdateRequest updated) {
         Progression existing = findByUserId(userId);
-        if (updated.getNiveauActuel() != null) {
-            existing.setNiveauActuel(updated.getNiveauActuel());
+        if (updated.niveauActuel() != null) {
+            existing.setNiveauActuel(updated.niveauActuel());
         }
-        if (updated.getTendance() != null) {
-            existing.setTendance(updated.getTendance());
+        if (updated.tendance() != null) {
+            existing.setTendance(updated.tendance());
         }
         existing.setDateMaj(LocalDateTime.now());
-        if (updated.getDerniereActivite() != null) {
-            existing.setDerniereActivite(updated.getDerniereActivite());
+        if (updated.derniereActivite() != null) {
+            existing.setDerniereActivite(updated.derniereActivite());
         }
         return progressionRepository.save(existing);
     }
@@ -116,9 +124,73 @@ public class ProgressService {
         Progression prog = findOrCreateProgression(userId);
         prog.addHistorique(entry);
         prog.setDerniereActivite(LocalDateTime.now());
+        progressCalculator.recalculer(prog);
+        return historiqueRepository.save(entry);
+    }
+
+    /**
+     * feedback.generated : une mesure par critère, puis recalcul du niveau, de la tendance et des objectifs.
+     * Renvoie false si ce feedback a déjà été compté (message livré deux fois).
+     */
+    public boolean recordFeedback(Long userId, Long feedbackId, String eventId, SourceScore source, Map<Competence, Double> scores) {
+        if (feedbackId != null && historiqueRepository.existsByFeedbackId(feedbackId)) {
+            return false;
+        }
+        Progression prog = findOrCreateProgression(userId);
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
+        scores.forEach((competence, score) -> {
+            HistoriqueScore entry = new HistoriqueScore();
+            entry.setCompetence(competence);
+            entry.setScore(score);
+            entry.setNiveau(BaremeCecrl.niveau(score));
+            entry.setSource(source);
+            entry.setSourceEventId(eventId + ":" + competence);
+            entry.setFeedbackId(feedbackId);
+            entry.setDateMesure(now);
+            prog.addHistorique(entry);
+        });
+        prog.setDerniereActivite(now);
+        double ecart = progressCalculator.recalculer(prog);
+        progressionRepository.save(prog);
+        if (ecart <= -seuilBaisse) {
+            raiseDropAlert(prog, ecart);
+        }
+        return true;
+    }
+
+    /** feedback.validated : les notes ajustées par le formateur remplacent les notes calculées. */
+    public void applyValidatedScores(Long userId, Long feedbackId, Map<Competence, Double> scores) {
+        progressionRepository.findByUserId(userId).ifPresent(prog -> {
+            prog.getHistoriques().stream()
+                    .filter(h -> feedbackId != null && feedbackId.equals(h.getFeedbackId()))
+                    .filter(h -> scores.containsKey(h.getCompetence()))
+                    .forEach(h -> {
+                        h.setScore(scores.get(h.getCompetence()));
+                        h.setNiveau(BaremeCecrl.niveau(h.getScore()));
+                    });
+            progressCalculator.recalculer(prog);
+            progressionRepository.save(prog);
+        });
+    }
+
+    /** simulation.completed : l'examen blanc complet fixe le niveau actuel. */
+    public void applySimulationResult(Long userId, NiveauCECRL niveau) {
+        Progression prog = findOrCreateProgression(userId);
+        prog.setNiveauActuel(niveau);
+        prog.setDerniereActivite(LocalDateTime.now());
         prog.setDateMaj(LocalDateTime.now());
         progressionRepository.save(prog);
-        return entry;
+    }
+
+    private void raiseDropAlert(Progression prog, double ecart) {
+        boolean alreadyOpen = prog.getAlertes().stream().anyMatch(a -> a.getType() == TypeAlerte.BAISSE && !a.isTraitee());
+        if (alreadyOpen) {
+            return;
+        }
+        AlerteProgression alerte = new AlerteProgression();
+        alerte.setType(TypeAlerte.BAISSE);
+        alerte.setMessage("Dernière séance inférieure de %.1f points à la moyenne des précédentes.".formatted(-ecart));
+        createAlert(prog.getUserId(), alerte);
     }
 
     @Transactional(readOnly = true)
@@ -147,7 +219,7 @@ public class ProgressService {
                         "userId", p.getUserId(),
                         "niveauActuel", p.getNiveauActuel(),
                         "tendance", p.getTendance(),
-                        "moyenneScores", p.getHistoriques().stream().mapToDouble(HistoriqueScore::getScore).average().orElse(0.0),
+                        "moyenneScores", Math.round(p.getHistoriques().stream().mapToDouble(HistoriqueScore::getScore).average().orElse(0.0) * 10.0) / 10.0,
                         "nbAttestations", p.getAttestations().size(),
                         "nbAlertesOuvertes", p.getAlertes().stream().filter(a -> !a.isTraitee()).count()
                 ))
@@ -168,20 +240,24 @@ public class ProgressService {
     }
 
     public Objectif createGoal(Long userIdParam, Objectif goal) {
-        Long uid = userIdParam != null ? userIdParam : (goal.getUserId() != null ? goal.getUserId() : 1L);
+        Long uid = requireUserId(userIdParam, goal.getUserId());
         Progression prog = findOrCreateProgression(uid);
         goal.setProgression(prog);
         return objectifRepository.save(goal);
     }
 
-    public Objectif updateGoal(Long id, Objectif updated) {
+    public Objectif updateGoal(Long id, ObjectifUpdateRequest updated) {
         Objectif existing = findGoalById(id);
-        existing.setNiveauCible(updated.getNiveauCible());
-        existing.setCompetence(updated.getCompetence());
-        existing.setEcheance(updated.getEcheance());
-        existing.setPourcentageAtteint(updated.getPourcentageAtteint());
-        if (updated.getStatut() != null) {
-            existing.setStatut(updated.getStatut());
+        existing.setNiveauCible(updated.niveauCible());
+        existing.setCompetence(updated.competence());
+        if (updated.echeance() != null) {
+            existing.setEcheance(updated.echeance());
+        }
+        if (updated.pourcentageAtteint() != null) {
+            existing.setPourcentageAtteint(updated.pourcentageAtteint());
+        }
+        if (updated.statut() != null) {
+            existing.setStatut(updated.statut());
         }
         return objectifRepository.save(existing);
     }
@@ -212,7 +288,7 @@ public class ProgressService {
     }
 
     public AlerteProgression createAlert(Long userIdParam, AlerteProgression alerte) {
-        Long uid = userIdParam != null ? userIdParam : (alerte.getUserId() != null ? alerte.getUserId() : 1L);
+        Long uid = requireUserId(userIdParam, alerte.getUserId());
         if (alerte.getFormateurId() == null) {
             List<ClasseDto> classes = classroomClient.getClassesByLearner(uid);
             if (classes != null && !classes.isEmpty()) {
@@ -235,12 +311,16 @@ public class ProgressService {
         return saved;
     }
 
-    public AlerteProgression updateAlert(Long id, AlerteProgression updated) {
+    public AlerteProgression updateAlert(Long id, AlerteUpdateRequest updated) {
         AlerteProgression existing = findAlertById(id);
-        existing.setType(updated.getType());
-        existing.setMessage(updated.getMessage());
-        existing.setFormateurId(updated.getFormateurId());
-        existing.setTraitee(updated.isTraitee());
+        existing.setType(updated.type());
+        existing.setMessage(updated.message());
+        if (updated.formateurId() != null) {
+            existing.setFormateurId(updated.formateurId());
+        }
+        if (updated.traitee() != null) {
+            existing.setTraitee(updated.traitee());
+        }
         return alerteRepository.save(existing);
     }
 
@@ -278,9 +358,10 @@ public class ProgressService {
     }
 
     public Attestation createAttestation(Long userIdParam, Attestation attestation) {
-        contentClient.getCertificationById(attestation.getCertificationId());
-        Long uid = userIdParam != null ? userIdParam : (attestation.getUserId() != null ? attestation.getUserId() : 1L);
+        CertificationDto certification = contentClient.getCertificationById(attestation.getCertificationId());
+        Long uid = requireUserId(userIdParam, attestation.getUserId());
         Progression prog = findOrCreateProgression(uid);
+        verifyLevel(attestation.getNiveau(), certification, prog);
         attestation.setProgression(prog);
         if (attestation.getCodeVerification() == null || attestation.getCodeVerification().isBlank()) {
             attestation.setCodeVerification("ORAL-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
@@ -312,22 +393,44 @@ public class ProgressService {
     @Transactional(readOnly = true)
     public List<RecommendationDto> getRecommendations(Long userId) {
         Progression prog = findByUserId(userId);
-        return prog.getHistoriques().stream()
-                .sorted(Comparator.comparingDouble(HistoriqueScore::getScore))
+        // Les trois compétences les plus faibles, chacune une seule fois
+        return progressCalculator.moyennesRecentes(prog).entrySet().stream()
+                .sorted(Map.Entry.comparingByValue())
                 .limit(3)
-                .map(h -> {
-                    String tag = h.getCompetence().name().toLowerCase();
-                    String niveau = h.getNiveau().name();
-                    List<ExerciceDto> exercices = contentClient.getExercises(List.of(tag), niveau);
+                .map(entry -> {
+                    String tag = entry.getKey().name().toLowerCase();
+                    List<ExerciceDto> exercices = contentClient.getExercises(List.of(tag), null).stream()
+                            .filter(ex -> "PUBLIE".equals(ex.getStatut()))
+                            .toList();
                     return new RecommendationDto(
-                            h.getCompetence().name(),
-                            h.getScore(),
+                            entry.getKey().name(),
+                            Math.round(entry.getValue() * 10.0) / 10.0,
                             tag,
-                            niveau,
+                            prog.getNiveauActuel().name(),
                             exercices
                     );
                 })
                 .toList();
+    }
+
+    private Long requireUserId(Long fromQuery, Long fromBody) {
+        Long userId = fromQuery != null ? fromQuery : fromBody;
+        if (userId == null) {
+            throw new IllegalArgumentException("userId est obligatoire");
+        }
+        return userId;
+    }
+
+    private void verifyLevel(NiveauCECRL demande, CertificationDto certification, Progression prog) {
+        if (certification.getNiveauMinimalAttestation() != null
+                && demande.compareTo(NiveauCECRL.valueOf(certification.getNiveauMinimalAttestation())) < 0) {
+            throw new IllegalStateException("Le niveau " + demande + " est inférieur au minimum exigé par la certification ("
+                    + certification.getNiveauMinimalAttestation() + ")");
+        }
+        if (prog.getNiveauActuel().compareTo(demande) < 0) {
+            throw new IllegalStateException("L'apprenant est actuellement au niveau " + prog.getNiveauActuel()
+                    + " : une attestation " + demande + " ne peut pas être délivrée");
+        }
     }
 
     private Progression findOrCreateProgression(Long userId) {

@@ -1,5 +1,8 @@
 package com.oraltrainer.progressservice.entity;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
@@ -12,6 +15,7 @@ import java.time.LocalDate;
 @Entity
 public class Objectif {
 
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -26,6 +30,8 @@ public class Objectif {
 
     private LocalDate echeance;
 
+    @DecimalMin("0")
+    @DecimalMax("100")
     private double pourcentageAtteint;
 
     @NotNull
