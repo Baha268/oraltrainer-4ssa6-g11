@@ -19,7 +19,8 @@ import {
   StatutTraitement,
 } from './models/notification.models';
 import { Notification, Preference, ProcessedEvent, Template } from './persistence/schemas';
-import { OralEventMessage, recipientsOf, render } from './rabbitmq/event-routing';
+import { UserClient } from './clientfeign/user.client';
+import { concernsAllLearners, OralEventMessage, recipientsOf, render } from './rabbitmq/event-routing';
 
 const DUPLICATE_KEY = 11000;
 
@@ -33,6 +34,7 @@ export class NotificationService {
     @InjectModel(Preference.name) private readonly preferences: Model<Preference>,
     @InjectModel(Template.name) private readonly templates: Model<Template>,
     @InjectModel(ProcessedEvent.name) private readonly events: Model<ProcessedEvent>,
+    private readonly userClient: UserClient,
   ) {}
 
   // --- Événements RabbitMQ ---
@@ -48,8 +50,9 @@ export class NotificationService {
       return false;
     }
     const template = await this.templates.findOne({ eventType, canal: Canal.IN_APP }).lean();
+    const recipients = concernsAllLearners(event) ? await this.userClient.getActiveLearnerIds() : recipientsOf(event);
     let created = 0;
-    for (const userId of recipientsOf(event)) {
+    for (const userId of recipients) {
       if (!(await this.acceptsInApp(userId, eventType))) {
         continue;
       }
