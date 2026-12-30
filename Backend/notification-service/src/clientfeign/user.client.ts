@@ -1,0 +1,57 @@
+import {
+  ForbiddenException,
+  HttpException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { ServiceTokenProvider } from '../auth/service-token';
+import { UtilisateurDto } from '../dto/user.dto';
+import { EurekaService } from '../eureka/eureka.service';
+
+/**
+ * Client HTTP synchrone (équivalent OpenFeign en NestJS) : user-service est trouvé par son nom
+ * dans Eureka et le jeton de l'utilisateur est transmis.
+ */
+@Injectable()
+export class UserClient {
+  private readonly logger = new Logger(UserClient.name);
+
+  constructor(
+    private readonly eureka: EurekaService,
+    private readonly serviceToken: ServiceTokenProvider,
+  ) {}
+
+  async getUserById(userId: string, authorization?: string): Promise<UtilisateurDto> {
+    const url = `${this.eureka.resolve('user-service')}/api/users/${encodeURIComponent(userId)}`;
+    const start = Date.now();
+    this.logger.log(`---> GET ${url}`);
+    try {
+      const response = await fetch(url, {
+        headers: {
+          Accept: 'application/json',
+          Authorization: authorization ?? `Bearer ${await this.serviceToken.getToken()}`,
+        },
+        signal: AbortSignal.timeout(5000),
+      });
+      this.logger.log(`<--- HTTP ${response.status} (${Date.now() - start}ms)`);
+      if (response.status === 404) {
+        throw new NotFoundException(`Utilisateur introuvable dans user-service : id=${userId}`);
+      }
+      if (response.status === 401 || response.status === 403) {
+        throw new ForbiddenException('Accès refusé par user-service');
+      }
+      if (!response.ok) {
+        throw new ServiceUnavailableException(`user-service a répondu ${response.status}`);
+      }
+      return (await response.json()) as UtilisateurDto;
+    } catch (error) {
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      this.logger.error(`<--- ERROR (${Date.now() - start}ms): ${String(error)}`);
+      throw new ServiceUnavailableException('user-service ne répond pas, réessayez dans quelques instants.');
+    }
+  }
+}

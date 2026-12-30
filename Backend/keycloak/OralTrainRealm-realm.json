@@ -1,0 +1,167 @@
+{
+  "realm": "OralTrainRealm",
+  "enabled": true,
+  "sslRequired": "none",
+  "roles": {
+    "realm": [
+      {
+        "name": "admin",
+        "description": "Administrateur OralTrain"
+      },
+      {
+        "name": "user",
+        "description": "Utilisateur / Apprenant OralTrain"
+      }
+    ],
+    "client": {
+      "gateway": [
+        {
+          "name": "admin",
+          "description": "Role admin client gateway"
+        },
+        {
+          "name": "user",
+          "description": "Role user client gateway"
+        }
+      ]
+    }
+  },
+  "clients": [
+    {
+      "clientId": "gateway",
+      "name": "OralTrain API Gateway",
+      "enabled": true,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "oraltrain-gateway-secret",
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "implicitFlowEnabled": false,
+      "protocol": "openid-connect",
+      "rootUrl": "http://localhost:8090",
+      "baseUrl": "http://localhost:8090",
+      "redirectUris": [
+        "http://localhost:8090/*"
+      ],
+      "webOrigins": [
+        "*"
+      ]
+    },
+    {
+      "clientId": "oraltrain-web",
+      "name": "OralTrain Web (Angular)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:4200/*"
+      ],
+      "webOrigins": [
+        "http://localhost:4200"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:4200/*"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "baha",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Baha",
+      "lastName": "Sherif",
+      "email": "baha@oraltrain.tn",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "123456",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "admin"
+      ],
+      "clientRoles": {
+        "gateway": [
+          "admin"
+        ]
+      }
+    },
+    {
+      "username": "cherif",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Cherif",
+      "lastName": "OralTrain",
+      "email": "cherif@oraltrain.tn",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "123456",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "user"
+      ],
+      "clientRoles": {
+        "gateway": [
+          "user"
+        ]
+      }
+    },
+    {
+      "username": "sarra",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Sarra",
+      "lastName": "Ben Ali",
+      "email": "sarra.benali@oraltrain.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "123456",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "user"
+      ],
+      "clientRoles": {
+        "gateway": [
+          "user"
+        ]
+      }
+    },
+    {
+      "username": "rim",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Rim",
+      "lastName": "Douss",
+      "email": "rim.douss@oraltrain.local",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "123456",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "admin"
+      ],
+      "clientRoles": {
+        "gateway": [
+          "admin"
+        ]
+      }
+    }
+  ]
+}

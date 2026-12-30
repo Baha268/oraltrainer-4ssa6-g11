@@ -1,0 +1,62 @@
+@if (session.keycloakDown() || !session.authenticated()) {
+  <app-landing />
+} @else {
+  <a class="skip" href="#contenu">Aller au contenu</a>
+  <div class="shell">
+    <aside>
+      <a class="brand" routerLink="/"><img src="logo.svg" alt="" width="34" height="34" /> OralTrain</a>
+      <nav aria-label="Navigation principale">
+        @for (link of links(); track link.path) {
+          <a [routerLink]="link.path" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: link.path === '/' }" ariaCurrentWhenActive="page">{{ link.text }}</a>
+        }
+      </nav>
+    </aside>
+    <div class="body">
+      <header>
+        <div class="bell">
+          <button type="button" class="btn sm" (click)="panelOpen.set(!panelOpen())" [attr.aria-expanded]="panelOpen()" aria-controls="notifications">
+            Notifications
+            @if (session.unread()) {
+              <span class="count num">{{ session.unread() }}</span>
+            }
+          </button>
+          @if (panelOpen()) {
+            <div class="panel" id="notifications">
+              @for (n of session.notifications().slice(0, 12); track n.id) {
+                <button type="button" class="item" [class.unread]="!n.lue" (click)="open(n)">
+                  <strong>{{ n.titre }}</strong>
+                  <span>{{ n.contenu }}</span>
+                  <small>{{ n.dateCreation | date: 'd MMM à HH:mm' }}</small>
+                </button>
+              } @empty {
+                <p class="muted none">Aucune notification pour le moment.</p>
+              }
+            </div>
+          }
+        </div>
+        @if (session.me(); as me) {
+          <span class="who">{{ me.prenom }} {{ me.nom }}<small>{{ session.isAdmin() ? 'Formateur' : 'Apprenant' }}</small></span>
+        }
+        <button type="button" class="btn sm" (click)="session.logout()">Se déconnecter</button>
+      </header>
+      <main id="contenu" tabindex="-1">
+        @if (session.me()) {
+          <router-outlet />
+        } @else if (session.profileError()) {
+          <div class="notice bad stack">
+            <strong>Votre profil n'a pas pu être chargé.</strong>
+            <span>{{ session.profileError() }}</span>
+            <div><button type="button" class="btn sm" (click)="session.loadProfile()">Réessayer</button></div>
+          </div>
+        } @else {
+          <p class="muted" role="status">Chargement de votre profil…</p>
+        }
+      </main>
+    </div>
+  </div>
+}
+<div class="toast-zone" role="status" aria-live="polite">
+  @if (toast.current(); as t) {
+    <div class="toast" [class.error]="t.kind === 'error'">{{ t.text }}</div>
+  }
+</div>

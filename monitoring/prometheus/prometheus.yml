@@ -1,0 +1,31 @@
+global:
+  scrape_interval: 10s
+  scrape_timeout: 8s
+  evaluation_interval: 10s
+
+scrape_configs:
+  - job_name: 'eureka-server'
+    metrics_path: '/actuator/prometheus'
+    honor_labels: true
+    static_configs:
+      - targets: ['eureka-server:8761']
+        labels:
+          application: 'eureka-server'
+
+  - job_name: 'oraltrain-microservices-eureka'
+    metrics_path: '/actuator/prometheus'
+    honor_labels: true
+    eureka_sd_configs:
+      - server: 'http://eureka-server:8761/eureka'
+        refresh_interval: 10s
+    relabel_configs:
+      - source_labels: [__meta_eureka_app_name]
+        action: lowercase
+        target_label: application
+      # Adresse du conteneur annoncée à Eureka : chaque instance est lue séparément, sans passer par les ports du PC
+      - source_labels: [__meta_eureka_app_instance_ip_addr, __meta_eureka_app_instance_port]
+        separator: ':'
+        target_label: __address__
+      - source_labels: [__meta_eureka_app_instance_ip_addr, __meta_eureka_app_instance_port]
+        separator: ':'
+        target_label: instance

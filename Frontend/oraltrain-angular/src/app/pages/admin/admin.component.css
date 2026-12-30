@@ -1,0 +1,9 @@
+nav { display: flex; flex-wrap: wrap; gap: 6px; }
+nav a { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--card); color: var(--ink); text-decoration: none; font-size: 0.92rem; }
+nav a:hover { border-color: var(--ink-3); }
+nav a.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.search { width: 220px !important; }
+.actions { display: flex; justify-content: flex-end; align-items: center; gap: 6px; white-space: nowrap; }
+.hidden { position: absolute; clip-path: inset(50%); }
+.backdrop { position: fixed; inset: 0; background: rgb(18 52 59 / 45%); display: grid; place-items: center; padding: 16px; z-index: 30; overflow-y: auto; }
+.dialog { width: min(560px, 100%); display: grid; gap: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }

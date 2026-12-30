@@ -1,0 +1,326 @@
+# Lance toute la plateforme : docker compose up -d --build
+# (les .jar doivent exister : mvn -DskipTests package à la racine)
+
+x-java: &java
+  EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka
+  JAVA_TOOL_OPTIONS: -Xmx256m -XX:+UseSerialGC -XX:TieredStopAtLevel=1
+  # Les conteneurs sont en UTC par défaut : les dates des services auraient une heure de retard
+  TZ: Africa/Tunis
+
+x-microservice: &microservice
+  <<: *java
+  SPRING_CONFIG_IMPORT: optional:configserver:http://config-server:8888
+  # Les jetons portent l'adresse publique de Keycloak ; les clés sont lues par le réseau interne
+  KEYCLOAK_ISSUER: http://localhost:8099/realms/OralTrainRealm
+  KEYCLOAK_URL: http://keycloak:8099
+  SPRING_RABBITMQ_HOST: rabbitmq
+  # Une base MySQL par microservice (DB_NAME par défaut dans application-mysql.properties)
+  SPRING_PROFILES_ACTIVE: mysql
+  DB_HOST: mysql
+  DB_USER: root
+  DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-oraltrain}
+
+x-healthcheck: &healthcheck
+  interval: 10s
+  timeout: 5s
+  retries: 20
+  start_period: 40s
+
+services:
+  frontend:
+    build: ./Frontend/oraltrain-angular
+    image: 2022501/oraltrain-frontend:1.0.0
+    container_name: oraltrain-frontend
+    ports:
+      - "4200:80"
+    depends_on:
+      - api-gateway
+      - keycloak
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.3.1
+    container_name: oraltrain-keycloak
+    restart: always
+    command: start-dev --http-port=8099 --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HOSTNAME: http://localhost:8099
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      JAVA_OPTS_KC_HEAP: -Xms64m -Xmx384m
+    ports:
+      - "8099:8099"
+    volumes:
+      - ./Backend/keycloak:/opt/keycloak/data/import
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8099"]
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: oraltrain-rabbitmq
+    # Nom fixe : RabbitMQ range ses files sous le nom de la machine
+    hostname: rabbitmq
+    ports:
+      - "5673:5672"
+      - "15673:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      <<: *healthcheck
+      # Port seulement : rabbitmq-diagnostics, lancé en root avant la fin du démarrage, crée un
+      # cookie que le serveur ne peut plus lire, et RabbitMQ s'arrête
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/5672"]
+
+  mysql:
+    image: mysql:26.10
+    container_name: oraltrain-mysql
+    command: --innodb-buffer-pool-size=64M --performance-schema=OFF
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-oraltrain}
+    ports:
+      - "3308:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      <<: *healthcheck
+      # TCP : pendant l'initialisation, le serveur temporaire n'écoute que sur son socket
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+
+  mongodb:
+    image: mongo:7
+    container_name: oraltrain-mongodb
+    command: --wiredTigerCacheSizeGB 0.25
+    ports:
+      - "27018:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+
+  eureka-server:
+    build: ./Backend/eureka-server
+    image: 2022501/eureka-server:1.0.0
+    container_name: oraltrain-eureka
+    ports:
+      - "8761:8761"
+    environment:
+      <<: *java
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-fsS", "http://localhost:8761/actuator/health"]
+
+  config-server:
+    build: ./Backend/config-server
+    image: 2022501/config-server:1.0.0
+    container_name: oraltrain-config
+    ports:
+      - "8888:8888"
+    environment:
+      <<: *java
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-fsS", "http://localhost:8888/actuator/health"]
+
+  user-service:
+    build: ./Backend/user-service
+    image: 2022501/user-service:1.0.0
+    container_name: oraltrain-user
+    ports:
+      - "18091:8091"
+    environment:
+      <<: *microservice
+    depends_on:
+      config-server:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-fsS", "http://localhost:8091/actuator/health"]
+
+  content-service:
+    build: ./Backend/content-service
+    image: 2022501/content-service:1.0.0
+    container_name: oraltrain-content
+    ports:
+      - "8082:8082"
+    environment:
+      <<: *microservice
+    depends_on:
+      config-server:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-fsS", "http://localhost:8082/actuator/health"]
+
+  # Deuxième instance : la Gateway et OpenFeign répartissent les appels entre les deux
+  content-service-2:
+    image: 2022501/content-service:1.0.0
+    container_name: oraltrain-content-2
+    ports:
+      - "8092:8092"
+    environment:
+      <<: *microservice
+      SERVER_PORT: 8092
+    depends_on:
+      config-server:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+      # La première instance crée les tables et les données
+      content-service:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-fsS", "http://localhost:8092/actuator/health"]
+
+  recording-service:
+    build: ./Backend/recording-service
+    image: 2022501/recording-service:1.0.0
+    container_name: oraltrain-recording
+    ports:
+      - "8083:8083"
+    environment:
+      <<: *microservice
+    depends_on:
+      config-server:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-fsS", "http://localhost:8083/actuator/health"]
+
+  simulation-service:
+    build: ./Backend/simulation-service
+    image: 2022501/simulation-service:1.0.0
+    container_name: oraltrain-simulation
+    ports:
+      - "8084:8084"
+    environment:
+      <<: *microservice
+    depends_on:
+      config-server:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-fsS", "http://localhost:8084/actuator/health"]
+
+  feedback-service:
+    build: ./Backend/feedback-service
+    image: 2022501/feedback-service:1.0.0
+    container_name: oraltrain-feedback
+    ports:
+      - "8085:8085"
+    environment:
+      <<: *microservice
+    depends_on:
+      config-server:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-fsS", "http://localhost:8085/actuator/health"]
+
+  progress-service:
+    build: ./Backend/progress-service
+    image: 2022501/progress-service:1.0.0
+    container_name: oraltrain-progress
+    ports:
+      - "8086:8086"
+    environment:
+      <<: *microservice
+    depends_on:
+      config-server:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-fsS", "http://localhost:8086/actuator/health"]
+
+  classroom-service:
+    build: ./Backend/classroom-service
+    image: 2022501/classroom-service:1.0.0
+    container_name: oraltrain-classroom
+    ports:
+      - "8089:8089"
+    environment:
+      <<: *microservice
+    depends_on:
+      config-server:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-fsS", "http://localhost:8089/actuator/health"]
+
+  notification-service:
+    build: ./Backend/notification-service
+    image: 2022501/notification-service:1.0.0
+    container_name: oraltrain-notification
+    ports:
+      - "8088:8088"
+    environment:
+      EUREKA_HOST: eureka-server
+      EUREKA_PREFER_IP: "true"
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      MONGODB_URI: mongodb://mongodb:27017/notification_db
+      KEYCLOAK_ISSUER: http://localhost:8099/realms/OralTrainRealm
+      KEYCLOAK_URL: http://keycloak:8099
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8088/health"]
+
+  api-gateway:
+    build: ./Backend/api-gateway
+    image: 2022501/api-gateway:1.0.0
+    container_name: oraltrain-gateway
+    ports:
+      - "8090:8090"
+    environment:
+      <<: *java
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config-server:8888
+      KEYCLOAK_ISSUER: http://localhost:8099/realms/OralTrainRealm
+      KEYCLOAK_URL: http://keycloak:8099
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "-fsS", "http://localhost:8090/actuator/health"]
+
+volumes:
+  rabbitmq-data:
+  mysql-data:
+  mongo-data:
