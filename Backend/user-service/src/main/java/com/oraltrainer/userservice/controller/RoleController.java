@@ -1,11 +1,12 @@
 package com.oraltrainer.userservice.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
+import com.oraltrainer.userservice.config.RestResponses;
 import com.oraltrainer.userservice.entity.Role;
 import com.oraltrainer.userservice.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -34,12 +35,15 @@ public class RoleController {
         return userService.findRoleById(id);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PostMapping
     @Operation(summary = "Créer un rôle")
     public ResponseEntity<Role> create(@Valid @RequestBody Role role) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(userService.createRole(role));
+        Role created = userService.createRole(role);
+        return RestResponses.created(created, created.getId());
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PutMapping("/{id}")
     @Operation(summary = "Modifier un rôle")
     public Role update(@PathVariable Long id, @Valid @RequestBody Role role) {

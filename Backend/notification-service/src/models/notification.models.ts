@@ -31,10 +31,13 @@ export class NotificationDto {
   lue: boolean;
 
   @ApiProperty({ example: '2026-12-08T20:00:00.000Z' })
-  dateCreation: string;
+  dateCreation: string | Date;
 
   @ApiPropertyOptional({ example: null })
-  dateLecture?: string | null;
+  dateLecture?: string | Date | null;
+
+  @ApiPropertyOptional({ example: 'feedback.generated', description: "Événement à l'origine de la notification" })
+  eventType?: string | null;
 }
 
 export class PreferenceNotificationDto {
@@ -85,5 +88,5 @@ export class EvenementTraiteDto {
   statut: StatutTraitement;
 
   @ApiProperty({ example: '2026-12-08T20:00:00.000Z' })
-  dateReception: string;
+  dateReception: string | Date;
 }

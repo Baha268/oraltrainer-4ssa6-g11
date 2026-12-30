@@ -9,7 +9,7 @@ if (-not (Get-NetTCPConnection -LocalPort 8088 -State Listen -ErrorAction Silent
     $env:PORT = "8088"
     $env:EUREKA_ENABLED = "true"
     Start-Process -FilePath "node" `
-        -ArgumentList "dist/main.js" `
+        -ArgumentList "`"$repoRoot\Backend\notification-service\dist\main.js`"" `
         -WorkingDirectory "$repoRoot\Backend\notification-service" `
         -RedirectStandardOutput "$logDir\notification-service.log" `
         -RedirectStandardError "$logDir\notification-service-err.log" `

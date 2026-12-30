@@ -1,5 +1,6 @@
 package com.oraltrainer.contentservice.entity;
 
+import jakarta.validation.Valid;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -28,6 +29,7 @@ public class GrilleEvaluation {
 
     @OneToMany(mappedBy = "grille", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @Fetch(FetchMode.SUBSELECT)
+    @Valid
     private List<CritereEvaluation> criteres = new ArrayList<>();
 
     public void addCritere(CritereEvaluation critere) {
@@ -36,10 +38,10 @@ public class GrilleEvaluation {
     }
 
     public void replaceCriteres(List<CritereEvaluation> nouveaux) {
+        // Copie avant clear() : la liste reçue peut être celle de la grille elle-même
+        List<CritereEvaluation> copie = nouveaux != null ? new ArrayList<>(nouveaux) : new ArrayList<>();
         criteres.clear();
-        if (nouveaux != null) {
-            nouveaux.forEach(this::addCritere);
-        }
+        copie.forEach(this::addCritere);
     }
 
     public Long getId() { return id; }

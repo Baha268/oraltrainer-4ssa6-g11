@@ -1,5 +1,9 @@
 package com.oraltrainer.contentservice.service;
 
+import com.oraltrainer.contentservice.dto.CertificationUpdateRequest;
+import com.oraltrainer.contentservice.dto.ExerciceUpdateRequest;
+import com.oraltrainer.contentservice.dto.GrilleUpdateRequest;
+import com.oraltrainer.contentservice.dto.SujetOralUpdateRequest;
 import com.oraltrainer.contentservice.entity.*;
 import com.oraltrainer.contentservice.exception.ResourceNotFoundException;
 import com.oraltrainer.contentservice.repository.CertificationRepository;
@@ -9,6 +13,7 @@ import com.oraltrainer.contentservice.repository.SujetOralRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -50,16 +55,18 @@ public class ContentService {
 
     public GrilleEvaluation createRubric(GrilleEvaluation grille) {
         validateRubricWeights(grille.getCriteres());
-        grille.replaceCriteres(grille.getCriteres());
+        grille.setId(null);
         return grilleRepository.save(grille);
     }
 
-    public GrilleEvaluation updateRubric(Long id, GrilleEvaluation updated) {
+    public GrilleEvaluation updateRubric(Long id, GrilleUpdateRequest updated) {
         GrilleEvaluation existing = findRubricById(id);
-        validateRubricWeights(updated.getCriteres());
-        existing.setNom(updated.getNom());
-        existing.setNiveau(updated.getNiveau());
-        existing.replaceCriteres(updated.getCriteres());
+        existing.setNom(updated.nom());
+        existing.setNiveau(updated.niveau());
+        if (updated.criteres() != null) {
+            validateRubricWeights(updated.criteres());
+            existing.replaceCriteres(updated.criteres());
+        }
         return grilleRepository.save(existing);
     }
 
@@ -95,24 +102,29 @@ public class ContentService {
         if (certificationRepository.existsByCode(cert.getCode())) {
             throw new IllegalStateException("Une certification avec le code '" + cert.getCode() + "' existe déjà");
         }
+        cert.setId(null);
         cert.setGrille(resolveRubric(cert.getGrille()));
         return certificationRepository.save(cert);
     }
 
-    public Certification updateCertification(Long id, Certification updated) {
+    public Certification updateCertification(Long id, CertificationUpdateRequest updated) {
         Certification existing = findCertificationById(id);
-        certificationRepository.findByCode(updated.getCode())
+        certificationRepository.findByCode(updated.code())
                 .filter(other -> !other.getId().equals(id))
                 .ifPresent(other -> {
-                    throw new IllegalStateException("Code certification déjà utilisé : " + updated.getCode());
+                    throw new IllegalStateException("Code certification déjà utilisé : " + updated.code());
                 });
-        existing.setCode(updated.getCode());
-        existing.setLibelle(updated.getLibelle());
-        existing.setLangue(updated.getLangue());
-        existing.setNiveauCible(updated.getNiveauCible());
-        existing.setNiveauMinimalAttestation(updated.getNiveauMinimalAttestation());
-        existing.setNbEpreuvesRequises(updated.getNbEpreuvesRequises());
-        existing.setGrille(resolveRubric(updated.getGrille()));
+        existing.setCode(updated.code());
+        existing.setLibelle(updated.libelle());
+        existing.setLangue(updated.langue());
+        existing.setNiveauCible(updated.niveauCible());
+        existing.setNiveauMinimalAttestation(updated.niveauMinimalAttestation());
+        if (updated.nbEpreuvesRequises() != null) {
+            existing.setNbEpreuvesRequises(updated.nbEpreuvesRequises());
+        }
+        if (updated.grille() != null) {
+            existing.setGrille(resolveRubric(updated.grille()));
+        }
         return certificationRepository.save(existing);
     }
 
@@ -144,6 +156,7 @@ public class ContentService {
     }
 
     public SujetOral createSubject(SujetOral sujet) {
+        sujet.setId(null);
         sujet.setCertification(resolveCertification(sujet.getCertification()));
         if (sujet.getStatut() == null) {
             sujet.setStatut(StatutPublication.BROUILLON);
@@ -151,17 +164,23 @@ public class ContentService {
         return sujetRepository.save(sujet);
     }
 
-    public SujetOral updateSubject(Long id, SujetOral updated) {
+    public SujetOral updateSubject(Long id, SujetOralUpdateRequest updated) {
         SujetOral existing = findSubjectById(id);
-        existing.setTitre(updated.getTitre());
-        existing.setTheme(updated.getTheme());
-        existing.setConsigne(updated.getConsigne());
-        existing.setDureePreparationSec(updated.getDureePreparationSec());
-        if (updated.getStatut() != null) {
-            existing.setStatut(updated.getStatut());
+        existing.setTitre(updated.titre());
+        if (updated.theme() != null) {
+            existing.setTheme(updated.theme());
         }
-        if (updated.getCertification() != null) {
-            existing.setCertification(resolveCertification(updated.getCertification()));
+        if (updated.consigne() != null) {
+            existing.setConsigne(updated.consigne());
+        }
+        if (updated.dureePreparationSec() != null) {
+            existing.setDureePreparationSec(updated.dureePreparationSec());
+        }
+        if (updated.statut() != null) {
+            existing.setStatut(updated.statut());
+        }
+        if (updated.certification() != null) {
+            existing.setCertification(resolveCertification(updated.certification()));
         }
         return sujetRepository.save(existing);
     }
@@ -195,6 +214,7 @@ public class ContentService {
     }
 
     public Exercice createExercise(Exercice ex) {
+        ex.setId(null);
         ex.setSujet(resolveSubject(ex.getSujet()));
         ex.setGrille(resolveRubric(ex.getGrille()));
         if (ex.getStatut() == null) {
@@ -203,21 +223,25 @@ public class ContentService {
         return exerciceRepository.save(ex);
     }
 
-    public Exercice updateExercise(Long id, Exercice updated) {
+    public Exercice updateExercise(Long id, ExerciceUpdateRequest updated) {
         Exercice existing = findExerciseById(id);
-        existing.setTitre(updated.getTitre());
-        existing.setConsigne(updated.getConsigne());
-        existing.setType(updated.getType());
-        existing.setNiveau(updated.getNiveau());
-        existing.setTags(updated.getTags());
-        if (updated.getStatut() != null) {
-            existing.setStatut(updated.getStatut());
+        existing.setTitre(updated.titre());
+        existing.setType(updated.type());
+        existing.setNiveau(updated.niveau());
+        if (updated.consigne() != null) {
+            existing.setConsigne(updated.consigne());
         }
-        if (updated.getSujet() != null) {
-            existing.setSujet(resolveSubject(updated.getSujet()));
+        if (updated.tags() != null) {
+            existing.setTags(new ArrayList<>(updated.tags()));
         }
-        if (updated.getGrille() != null) {
-            existing.setGrille(resolveRubric(updated.getGrille()));
+        if (updated.statut() != null) {
+            existing.setStatut(updated.statut());
+        }
+        if (updated.sujet() != null) {
+            existing.setSujet(resolveSubject(updated.sujet()));
+        }
+        if (updated.grille() != null) {
+            existing.setGrille(resolveRubric(updated.grille()));
         }
         return exerciceRepository.save(existing);
     }

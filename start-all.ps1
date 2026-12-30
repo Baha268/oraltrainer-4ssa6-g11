@@ -3,13 +3,18 @@ $repoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $logDir = Join-Path $repoRoot "logs"
 New-Item -ItemType Directory -Path $logDir -Force | Out-Null
 
-# Libérer les ports OralTrain si une ancienne instance tourne déjà (sans toucher à 8080/8081 Oracle)
-$oldPorts = @(8761, 8888, 8090, 8091, 8092, 8082, 8083, 8084, 8085, 8086, 8088, 8089, 9090, 3000)
-$conns = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $oldPorts -contains $_.LocalPort }
-foreach ($c in $conns) {
-    if ($c.OwningProcess -gt 4) {
-        Stop-Process -Id $c.OwningProcess -Force -ErrorAction SilentlyContinue
-    }
+# Mode développement : les services Spring tournent en local (H2), l'infrastructure dans Docker.
+# Pour toute la plateforme dans Docker : docker compose up -d --build
+. "$repoRoot\monitoring\processus-oraltrain.ps1"
+Stop-OralTrainProcess -RepoRoot $repoRoot
+Start-Sleep -Seconds 1
+
+$ports = @(8761, 8888, 8090, 18091, 8092, 8082, 8083, 8084, 8085, 8086, 8088, 8089)
+$busy = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $ports -contains $_.LocalPort } | Select-Object -ExpandProperty LocalPort -Unique | Sort-Object)
+if ($busy.Count -gt 0) {
+    Write-Host "Ports déjà utilisés : $($busy -join ', ')" -ForegroundColor Red
+    Write-Host "Si la plateforme tourne dans Docker, arrêtez-la d'abord : docker compose stop"
+    exit 1
 }
 
 # Recherche automatique de Java 17+
@@ -38,9 +43,12 @@ $javaServices = @(
 
 foreach ($svc in $javaServices) {
     $jarPath = Join-Path $repoRoot "Backend\$svc\target\$svc-1.0.0.jar"
-    if (-not (Test-Path $jarPath)) {
+    $svcDir = Join-Path $repoRoot "Backend\$svc"
+    $newest = Get-ChildItem "$svcDir\src\main", "$svcDir\pom.xml" -Recurse -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    # Recompiler aussi quand les sources sont plus récentes que le .jar
+    if (-not (Test-Path $jarPath) -or (Get-Item $jarPath).LastWriteTime -lt $newest.LastWriteTime) {
         Write-Host "Compilation de $svc..." -ForegroundColor Yellow
-        Push-Location (Join-Path $repoRoot "Backend\$svc")
+        Push-Location $svcDir
         try {
             .\mvnw.cmd -B -DskipTests package
         } finally {
@@ -61,6 +69,18 @@ if (-not (Test-Path $nestMain)) {
         Pop-Location
     }
 }
+
+Write-Host "=== Infrastructure Docker : Keycloak (:8099), RabbitMQ (:5673), MongoDB (:27018) ===" -ForegroundColor Cyan
+Push-Location $repoRoot
+try {
+    docker compose up -d --wait keycloak rabbitmq mongodb
+    if ($LASTEXITCODE -ne 0) { throw "Docker Compose n'a pas pu démarrer l'infrastructure (Docker Desktop est-il lancé ?)" }
+} finally {
+    Pop-Location
+}
+$env:SPRING_RABBITMQ_PORT = "5673"
+$env:RABBITMQ_URL = "amqp://guest:guest@127.0.0.1:5673"
+$env:MONGODB_URI = "mongodb://127.0.0.1:27018/notification_db"
 
 $jvmOpts = @("-Xms64m", "-Xmx256m", "-XX:+UseG1GC", "-XX:TieredStopAtLevel=1")
 
@@ -85,7 +105,7 @@ for ($i = 0; $i -lt 30; $i++) {
 Write-Host "=== [3/4] Démarrage des microservices + Load Balancer (2 ports content-service) + API Gateway ===" -ForegroundColor Cyan
 $clients = @(
     @{ Name = "config-server";      Args = @();                        Suffix = "" },
-    @{ Name = "user-service";       Args = @("--server.port=8091");    Suffix = "" },
+    @{ Name = "user-service";       Args = @("--server.port=18091");    Suffix = "" },
     @{ Name = "content-service";    Args = @();                        Suffix = "" },
     @{ Name = "content-service";    Args = @("--server.port=8092");    Suffix = "-8092" },
     @{ Name = "recording-service";  Args = @();                        Suffix = "" },
@@ -116,6 +136,7 @@ Write-Host "=== [4/4] Démarrage de NestJS (:8088), Prometheus (:9090) et Grafan
 Write-Host ""
 Write-Host "Stack OralTrain démarrée à 100 % ! Attendez ~15 secondes puis ouvrez :" -ForegroundColor Green
 Write-Host " - Eureka Dashboard : http://localhost:8761/"
-Write-Host " - Load Balancer    : http://localhost:8090/api/content/hello (F5 alterne 8082 / 8092)"
+Write-Host " - Frontend         : cd Frontend\oraltrain-angular ; npm start  puis http://localhost:4200"
+Write-Host " - Load Balancer    : GET http://localhost:8090/api/content/hello avec un jeton (8082 ou 8092)"
 Write-Host " - Prometheus       : http://localhost:9090/targets"
 Write-Host " - Grafana          : http://localhost:3000/d/oraltrain-overview"

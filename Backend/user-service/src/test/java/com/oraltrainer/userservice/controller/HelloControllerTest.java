@@ -1,5 +1,6 @@
 package com.oraltrainer.userservice.controller;
 
+import com.oraltrainer.userservice.config.TestTokens;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -11,7 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = {"eureka.client.enabled=false"})
+@SpringBootTest
 @AutoConfigureMockMvc
 class HelloControllerTest {
 
@@ -20,7 +21,7 @@ class HelloControllerTest {
 
     @Test
     void shouldReturnHelloResponse() throws Exception {
-        mockMvc.perform(get("/api/user/hello"))
+        mockMvc.perform(get("/api/user/hello").with(TestTokens.user()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Hello from user-service!"))
                 .andExpect(jsonPath("$.service").value("user-service"))

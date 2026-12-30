@@ -1,5 +1,8 @@
 package com.oraltrainer.contentservice.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
+import com.oraltrainer.contentservice.dto.ExerciceUpdateRequest;
+import com.oraltrainer.contentservice.config.RestResponses;
 import com.oraltrainer.contentservice.entity.Exercice;
 import com.oraltrainer.contentservice.entity.NiveauCECRL;
 import com.oraltrainer.contentservice.entity.StatutPublication;
@@ -7,7 +10,6 @@ import com.oraltrainer.contentservice.service.ContentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -40,24 +42,29 @@ public class ExerciceController {
         return contentService.findExerciseById(id);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PostMapping
     @Operation(summary = "Créer un exercice")
     public ResponseEntity<Exercice> create(@Valid @RequestBody Exercice exercice) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(contentService.createExercise(exercice));
+        Exercice created = contentService.createExercise(exercice);
+        return RestResponses.created(created, created.getId());
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PutMapping("/{id}")
     @Operation(summary = "Modifier un exercice")
-    public Exercice update(@PathVariable Long id, @Valid @RequestBody Exercice exercice) {
+    public Exercice update(@PathVariable Long id, @Valid @RequestBody ExerciceUpdateRequest exercice) {
         return contentService.updateExercise(id, exercice);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PutMapping("/{id}/publish")
     @Operation(summary = "Publier un exercice")
     public Exercice publish(@PathVariable Long id) {
         return contentService.changeExerciseStatus(id, StatutPublication.PUBLIE);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PutMapping("/{id}/archive")
     @Operation(summary = "Archiver un exercice")
     public Exercice archive(@PathVariable Long id) {

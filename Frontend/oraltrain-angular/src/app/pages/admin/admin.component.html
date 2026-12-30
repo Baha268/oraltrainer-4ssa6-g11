@@ -1,0 +1,101 @@
+<div class="page">
+  <div class="page-head"><h1>Administration</h1></div>
+  <nav aria-label="Ressources">
+    @for (m of modules; track m.key) {
+      <a [routerLink]="['/administration', m.key]" [class.on]="m === current()" [attr.aria-current]="m === current() ? 'page' : null">{{ m.title }}</a>
+    }
+  </nav>
+  <section class="stack">
+    <div class="row between">
+      <div><h2>{{ current().title }}</h2><p class="small muted">{{ current().service }}, via la Gateway : <code>{{ current().endpoint }}</code></p></div>
+      <div class="row">
+        <input type="search" class="search" placeholder="Rechercher" aria-label="Rechercher" [ngModel]="search()" (ngModelChange)="search.set($event)" />
+        @if (!current().readOnly) {
+          <button type="button" class="btn primary" (click)="open('new')">Ajouter</button>
+        }
+      </div>
+    </div>
+    @if (error()) {
+      <p class="notice bad" role="alert">{{ error() }}</p>
+    }
+    <div class="card table-wrap">
+      <table>
+        <thead>
+          <tr>
+            @for (c of current().columns; track c.key) {
+              <th>{{ c.label }}</th>
+            }
+            <th><span class="hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of shown(); track row.id) {
+            <tr>
+              @for (c of current().columns; track c.key) {
+                <td>
+                  @if (c.key === 'statut') {
+                    <app-status [code]="cell(row, c.key)" />
+                  } @else {
+                    {{ cell(row, c.key) }}
+                  }
+                </td>
+              }
+              <td>
+                <div class="actions">
+                  @if (deleting() === row) {
+                    <span class="small">Supprimer définitivement ?</span>
+                    <button type="button" class="btn sm danger" (click)="remove(row)">Supprimer</button>
+                    <button type="button" class="btn sm" (click)="deleting.set(null)">Annuler</button>
+                  } @else {
+                    @for (a of actions(row); track a.path) {
+                      <button type="button" class="btn sm" (click)="run(row, a)">{{ a.label }}</button>
+                    }
+                    @if (!current().readOnly) {
+                      <button type="button" class="btn sm" (click)="open(row)">Modifier</button>
+                    }
+                    <button type="button" class="btn sm danger" (click)="deleting.set(row)">Supprimer</button>
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td [attr.colspan]="current().columns.length + 1" class="muted">{{ loading() ? 'Chargement…' : error() ? 'Liste indisponible.' : 'Aucun élément.' }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+@if (editing(); as target) {
+  <div class="backdrop" (click)="editing.set(null)" (keydown.escape)="editing.set(null)">
+    <form class="card dialog" role="dialog" aria-modal="true" aria-labelledby="titre-formulaire" (click)="$event.stopPropagation()" (ngSubmit)="save()">
+      <h2 id="titre-formulaire">{{ target === 'new' ? 'Ajouter' : 'Modifier' }} : {{ current().title.toLowerCase() }}</h2>
+      @for (f of current().fields; track f.name; let first = $first) {
+        <label class="field">
+          <span>{{ f.label }}@if (f.optional) { <small class="muted"> (facultatif)</small> }</span>
+          @switch (f.type) {
+            @case ('textarea') { <textarea [name]="f.name" [(ngModel)]="form[f.name]"></textarea> }
+            @case ('select') {
+              <select [name]="f.name" [(ngModel)]="form[f.name]">
+                @if (f.ref) {
+                  <option [ngValue]="null">Choisir…</option>
+                  @for (o of refs()[f.ref] ?? []; track o.id) { <option [ngValue]="o.id">{{ o.text }}</option> }
+                } @else {
+                  @for (o of f.options; track o) { <option [value]="o">{{ label(o) }}</option> }
+                }
+              </select>
+            }
+            @case ('number') { <input type="number" [name]="f.name" [(ngModel)]="form[f.name]" /> }
+            @default { <input [type]="f.type === 'email' ? 'email' : 'text'" [name]="f.name" [(ngModel)]="form[f.name]" /> }
+          }
+          @if (errors()[f.name]; as message) { <span class="field-error" role="alert">{{ message }}</span> }
+        </label>
+      }
+      <div class="row">
+        <button class="btn primary" [disabled]="saving()">{{ saving() ? 'Enregistrement…' : 'Enregistrer' }}</button>
+        <button type="button" class="btn" (click)="editing.set(null)">Annuler</button>
+      </div>
+    </form>
+  </div>
+}

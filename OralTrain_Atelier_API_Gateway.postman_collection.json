@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b7a14f90-4ssa-6g11-9b8e-oraltrain2026",
     "name": "Atelier API Gateway - OralTrain (4SSA6-G1)",
-    "description": "Collection Postman de l'Atelier n°6 (Module AWD) : test des microservices OralTrain en passant par le point d'entrée unique API Gateway (http://localhost:8090).",
+    "description": "Atelier API Gateway (Module AWD) : toutes les requêtes passent par la gateway (http://localhost:8090). Le jeton Keycloak est demandé automatiquement avant la première requête avec les variables username et password : un compte user consulte, un compte admin peut aussi créer et supprimer.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -10,213 +10,842 @@
       "key": "gatewayUrl",
       "value": "http://localhost:8090",
       "type": "string"
+    },
+    {
+      "key": "keycloakUrl",
+      "value": "http://localhost:8099",
+      "type": "string"
+    },
+    {
+      "key": "realm",
+      "value": "OralTrainRealm",
+      "type": "string"
+    },
+    {
+      "key": "clientId",
+      "value": "gateway",
+      "type": "string"
+    },
+    {
+      "key": "clientSecret",
+      "value": "oraltrain-gateway-secret",
+      "type": "string"
+    },
+    {
+      "key": "username",
+      "value": "baha",
+      "type": "string"
+    },
+    {
+      "key": "password",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "tokenExpiresAt",
+      "value": "0",
+      "type": "string"
+    },
+    {
+      "key": "exerciseId",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
     {
-      "name": "1. Content Service (via Gateway - Load Balanced 8082/8092)",
-      "event": [
+      "name": "1. Un GET par microservice (200)",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Code statut HTTP 200 OK', function () {",
-              "    pm.response.to.have.status(200);",
-              "});",
-              "pm.test('Service content-service UP', function () {",
-              "    const json = pm.response.json();",
-              "    pm.expect(json.service).to.eql('content-service');",
-              "    pm.expect(json.status).to.eql('UP');",
-              "});"
-            ]
+          "name": "1. Content Service (via Gateway - Load Balanced 8082/8092)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Code statut HTTP 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Service content-service UP', function () {",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.service).to.eql('content-service');",
+                  "    pm.expect(json.status).to.eql('UP');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/content/hello",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "content",
+                "hello"
+              ]
+            },
+            "description": "Teste le microservice content-service (Beha Eddine Cherif) via l'API Gateway avec équilibrage de charge."
+          }
+        },
+        {
+          "name": "2. Recording Service (via Gateway)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Code statut HTTP 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Service recording-service UP', function () { pm.expect(pm.response.json().service).to.eql('recording-service'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/recording/hello",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "recording",
+                "hello"
+              ]
+            },
+            "description": "Teste le microservice recording-service (Ala Salem) via l'API Gateway."
+          }
+        },
+        {
+          "name": "3. Simulation Service (via Gateway)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Code statut HTTP 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Service simulation-service UP', function () { pm.expect(pm.response.json().service).to.eql('simulation-service'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/simulation/hello",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "simulation",
+                "hello"
+              ]
+            },
+            "description": "Teste le microservice simulation-service (Yessmine Aissa Larousse) via l'API Gateway."
+          }
+        },
+        {
+          "name": "4. Feedback Service (via Gateway)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Code statut HTTP 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Service feedback-service UP', function () { pm.expect(pm.response.json().service).to.eql('feedback-service'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/feedback/hello",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "feedback",
+                "hello"
+              ]
+            },
+            "description": "Teste le microservice feedback-service (Feriel Dridi) via l'API Gateway."
+          }
+        },
+        {
+          "name": "5. Progress Service (via Gateway)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Code statut HTTP 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Service progress-service UP', function () { pm.expect(pm.response.json().service).to.eql('progress-service'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/progress/hello",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "progress",
+                "hello"
+              ]
+            },
+            "description": "Teste le microservice progress-service (Ahmed Chaabeni) via l'API Gateway."
+          }
+        },
+        {
+          "name": "6. Classroom Service (via Gateway)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Code statut HTTP 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Service classroom-service UP', function () { pm.expect(pm.response.json().service).to.eql('classroom-service'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/classroom/hello",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "classroom",
+                "hello"
+              ]
+            },
+            "description": "Teste le microservice classroom-service (Med Hedi Guidara) via l'API Gateway."
+          }
+        },
+        {
+          "name": "7. User Service (via Gateway)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Code statut HTTP 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Service user-service UP', function () { pm.expect(pm.response.json().service).to.eql('user-service'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/user/hello",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "user",
+                "hello"
+              ]
+            },
+            "description": "Teste le service commun user-service via l'API Gateway."
+          }
+        },
+        {
+          "name": "8. Notification Service (via Gateway)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Code statut HTTP 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Service notification-service UP', function () { pm.expect(pm.response.json().service).to.eql('notification-service'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/notification/hello",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "notification",
+                "hello"
+              ]
+            },
+            "description": "Teste le service commun notification-service via l'API Gateway."
           }
         }
-      ],
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{gatewayUrl}}/api/content/hello",
-          "host": ["{{gatewayUrl}}"],
-          "path": ["api", "content", "hello"]
-        },
-        "description": "Teste le microservice content-service (Beha Eddine Cherif) via l'API Gateway avec équilibrage de charge."
-      }
+      ]
     },
     {
-      "name": "2. Recording Service (via Gateway)",
-      "event": [
+      "name": "2. Données protégées, avec jeton",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Code statut HTTP 200 OK', function () { pm.response.to.have.status(200); });",
-              "pm.test('Service recording-service UP', function () { pm.expect(pm.response.json().service).to.eql('recording-service'); });"
-            ]
+          "name": "Certifications (content)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/certifications",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "certifications"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Enregistrements (recording)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/recordings",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "recordings"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Examens blancs (simulation)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/simulations",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "simulations"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Feedbacks (feedback)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/feedbacks",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "feedbacks"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Progression (progress)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/progress/1",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "progress",
+                "1"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Classes (classroom)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/classes",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "classes"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Utilisateurs (user)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/users",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Notifications (notification)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/notifications?userId=1",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications"
+              ],
+              "query": [
+                {
+                  "key": "userId",
+                  "value": "1"
+                }
+              ]
+            }
           }
         }
-      ],
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{gatewayUrl}}/api/recording/hello",
-          "host": ["{{gatewayUrl}}"],
-          "path": ["api", "recording", "hello"]
-        },
-        "description": "Teste le microservice recording-service (Ala Salem) via l'API Gateway."
-      }
+      ]
     },
     {
-      "name": "3. Simulation Service (via Gateway)",
-      "event": [
+      "name": "3. CRUD complet (compte admin)",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Code statut HTTP 200 OK', function () { pm.response.to.have.status(200); });",
-              "pm.test('Service simulation-service UP', function () { pm.expect(pm.response.json().service).to.eql('simulation-service'); });"
-            ]
+          "name": "Créer un exercice",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "pm.test('En-tête Location', () => pm.response.to.have.header('Location'));",
+                  "pm.collectionVariables.set('exerciseId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/exercises",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "exercises"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"titre\": \"Exercice Postman\",\n  \"consigne\": \"Présentez votre ville en deux minutes.\",\n  \"type\": \"MONOLOGUE\",\n  \"niveau\": \"B1\",\n  \"tags\": [\n    \"fluidite\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Lire",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/exercises/{{exerciseId}}",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "exercises",
+                "{{exerciseId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Modifier",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/exercises/{{exerciseId}}",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "exercises",
+                "{{exerciseId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"titre\": \"Exercice Postman modifié\",\n  \"consigne\": \"Présentez votre ville en deux minutes.\",\n  \"type\": \"MONOLOGUE\",\n  \"niveau\": \"B1\",\n  \"tags\": [\n    \"fluidite\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Supprimer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/exercises/{{exerciseId}}",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "exercises",
+                "{{exerciseId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Relire : 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Problem Details', () => pm.expect(pm.response.json().status).to.eql(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/exercises/{{exerciseId}}",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "exercises",
+                "{{exerciseId}}"
+              ]
+            }
           }
         }
-      ],
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{gatewayUrl}}/api/simulation/hello",
-          "host": ["{{gatewayUrl}}"],
-          "path": ["api", "simulation", "hello"]
-        },
-        "description": "Teste le microservice simulation-service (Yessmine Aissa Larousse) via l'API Gateway."
-      }
+      ]
     },
     {
-      "name": "4. Feedback Service (via Gateway)",
-      "event": [
+      "name": "4. Sécurité et erreurs",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Code statut HTTP 200 OK', function () { pm.response.to.have.status(200); });",
-              "pm.test('Service feedback-service UP', function () { pm.expect(pm.response.json().service).to.eql('feedback-service'); });"
-            ]
+          "name": "Sans jeton : 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/exercises",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "exercises"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Corps invalide : 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gatewayUrl}}/api/exercises",
+              "host": [
+                "{{gatewayUrl}}"
+              ],
+              "path": [
+                "api",
+                "exercises"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"titre\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           }
         }
-      ],
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{gatewayUrl}}/api/feedback/hello",
-          "host": ["{{gatewayUrl}}"],
-          "path": ["api", "feedback", "hello"]
-        },
-        "description": "Teste le microservice feedback-service (Feriel Dridi) via l'API Gateway."
+      ]
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
       }
-    },
+    ]
+  },
+  "event": [
     {
-      "name": "5. Progress Service (via Gateway)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Code statut HTTP 200 OK', function () { pm.response.to.have.status(200); });",
-              "pm.test('Service progress-service UP', function () { pm.expect(pm.response.json().service).to.eql('progress-service'); });"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{gatewayUrl}}/api/progress/hello",
-          "host": ["{{gatewayUrl}}"],
-          "path": ["api", "progress", "hello"]
-        },
-        "description": "Teste le microservice progress-service (Ahmed Chaabeni) via l'API Gateway."
-      }
-    },
-    {
-      "name": "6. Classroom Service (via Gateway)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Code statut HTTP 200 OK', function () { pm.response.to.have.status(200); });",
-              "pm.test('Service classroom-service UP', function () { pm.expect(pm.response.json().service).to.eql('classroom-service'); });"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{gatewayUrl}}/api/classroom/hello",
-          "host": ["{{gatewayUrl}}"],
-          "path": ["api", "classroom", "hello"]
-        },
-        "description": "Teste le microservice classroom-service (Med Hedi Guidara) via l'API Gateway."
-      }
-    },
-    {
-      "name": "7. User Service (via Gateway)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Code statut HTTP 200 OK', function () { pm.response.to.have.status(200); });",
-              "pm.test('Service user-service UP', function () { pm.expect(pm.response.json().service).to.eql('user-service'); });"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{gatewayUrl}}/api/user/hello",
-          "host": ["{{gatewayUrl}}"],
-          "path": ["api", "user", "hello"]
-        },
-        "description": "Teste le service commun user-service via l'API Gateway."
-      }
-    },
-    {
-      "name": "8. Notification Service (via Gateway)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Code statut HTTP 200 OK', function () { pm.response.to.have.status(200); });",
-              "pm.test('Service notification-service UP', function () { pm.expect(pm.response.json().service).to.eql('notification-service'); });"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{gatewayUrl}}/api/notification/hello",
-          "host": ["{{gatewayUrl}}"],
-          "path": ["api", "notification", "hello"]
-        },
-        "description": "Teste le service commun notification-service via l'API Gateway."
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Demande un jeton à Keycloak quand il n'y en a pas ou qu'il expire (renseigner la variable password)",
+          "if (Date.now() < Number(pm.collectionVariables.get('tokenExpiresAt'))) { return; }",
+          "const v = (k) => pm.variables.get(k);",
+          "pm.sendRequest({",
+          "    url: `${v('keycloakUrl')}/realms/${v('realm')}/protocol/openid-connect/token`,",
+          "    method: 'POST',",
+          "    header: { 'Content-Type': 'application/x-www-form-urlencoded' },",
+          "    body: { mode: 'urlencoded', urlencoded: [",
+          "        { key: 'grant_type', value: 'password' }, { key: 'client_id', value: v('clientId') },",
+          "        { key: 'client_secret', value: v('clientSecret') }, { key: 'username', value: v('username') },",
+          "        { key: 'password', value: v('password') }, { key: 'scope', value: 'openid' }",
+          "    ] }",
+          "}, (err, res) => {",
+          "    if (err || res.code !== 200) { console.error('Keycloak a refusé la connexion', err || res.text()); return; }",
+          "    pm.collectionVariables.set('token', res.json().access_token);",
+          "    pm.collectionVariables.set('tokenExpiresAt', Date.now() + (res.json().expires_in - 20) * 1000);",
+          "});"
+        ]
       }
     }
   ]

@@ -40,7 +40,7 @@ public class DataInitializer implements CommandLineRunner {
         if (utilisateurRepository.count() == 0) {
             utilisateurRepository.save(buildUser("kc-apprenant-001", "Ben Ali", "Sarra", "sarra.benali@oraltrain.local", Set.of(apprenant)));
             utilisateurRepository.save(buildUser("kc-formateur-001", "Douss", "Rim", "rim.douss@oraltrain.local", Set.of(formateur)));
-            utilisateurRepository.save(buildUser("kc-admin-001", "Cherif", "Beha Eddine", "beha.cherif@oraltrain.local", Set.of(admin, formateur)));
+            utilisateurRepository.save(buildUser("kc-admin-001", "Cherif", "Beha Eddine", "baha@oraltrain.tn", Set.of(admin, formateur)));
         }
     }
 

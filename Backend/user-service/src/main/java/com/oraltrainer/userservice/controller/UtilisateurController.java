@@ -1,5 +1,11 @@
 package com.oraltrainer.userservice.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.oraltrainer.userservice.dto.KeycloakIdentity;
+import com.oraltrainer.userservice.dto.UtilisateurUpdateRequest;
+import com.oraltrainer.userservice.config.RestResponses;
 import com.oraltrainer.userservice.entity.CodeRole;
 import com.oraltrainer.userservice.entity.Role;
 import com.oraltrainer.userservice.entity.StatutCompte;
@@ -8,7 +14,6 @@ import com.oraltrainer.userservice.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -32,6 +37,12 @@ public class UtilisateurController {
         return userService.findAllUsers();
     }
 
+    @GetMapping("/me")
+    @Operation(summary = "Profil de l'utilisateur connecté (relié ou créé à partir du compte Keycloak)")
+    public Utilisateur me(@AuthenticationPrincipal Jwt jwt) {
+        return userService.synchronizeCurrentUser(KeycloakIdentity.from(jwt));
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "Récupérer un utilisateur par ID")
     public Utilisateur findById(@PathVariable Long id) {
@@ -44,24 +55,29 @@ public class UtilisateurController {
         return userService.findByKeycloakId(keycloakId);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PostMapping
     @Operation(summary = "Créer un utilisateur")
     public ResponseEntity<Utilisateur> create(@Valid @RequestBody Utilisateur utilisateur) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(userService.createUser(utilisateur));
+        Utilisateur created = userService.createUser(utilisateur);
+        return RestResponses.created(created, created.getId());
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PutMapping("/{id}")
     @Operation(summary = "Mettre à jour un utilisateur")
-    public Utilisateur update(@PathVariable Long id, @Valid @RequestBody Utilisateur utilisateur) {
+    public Utilisateur update(@PathVariable Long id, @Valid @RequestBody UtilisateurUpdateRequest utilisateur) {
         return userService.updateUser(id, utilisateur);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PutMapping("/{id}/activate")
     @Operation(summary = "Activer un compte utilisateur")
     public Utilisateur activate(@PathVariable Long id) {
         return userService.changeStatus(id, StatutCompte.ACTIF);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PutMapping("/{id}/deactivate")
     @Operation(summary = "Désactiver un compte utilisateur")
     public Utilisateur deactivate(@PathVariable Long id) {
@@ -74,6 +90,7 @@ public class UtilisateurController {
         return userService.getUserRoles(id);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PutMapping("/{id}/roles")
     @Operation(summary = "Mettre à jour les rôles d'un utilisateur (liste de CodeRole)")
     public Utilisateur updateRoles(@PathVariable Long id, @RequestBody List<CodeRole> roles) {

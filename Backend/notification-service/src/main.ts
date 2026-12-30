@@ -1,18 +1,23 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { Eureka } from 'eureka-js-client';
+import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
+import { ProblemDetailsFilter } from './common/problem.filter';
+import { EurekaService } from './eureka/eureka.service';
 
 async function bootstrap() {
   const port = Number(process.env.PORT ?? 8088);
   const app = await NestFactory.create(AppModule);
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  app.useGlobalFilters(new ProblemDetailsFilter());
+  app.enableShutdownHooks();
 
   const config = new DocumentBuilder()
     .setTitle('OralTrain - Notification Service API')
     .setDescription(
       "Service commun (Node.js / NestJS, MongoDB) sans logique métier : écoute les événements RabbitMQ (exchange oral.events), " +
-        "gère l'idempotence (EvenementTraite), applique les modèles et préférences utilisateur, et diffuse les notifications in-app (WebSocket) et e-mail.",
+        "gère l'idempotence (EvenementTraite), applique les modèles et préférences utilisateur, et enregistre les notifications in-app.",
     )
     .setVersion('2.0.0')
     .setContact(
@@ -21,6 +26,8 @@ async function bootstrap() {
       'contact@oraltrain.local',
     )
     .addServer('/', 'Serveur actif (API Gateway ou direct)')
+    .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' }, 'bearerAuth')
+    .addSecurityRequirements('bearerAuth')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);
@@ -33,35 +40,7 @@ async function bootstrap() {
   server.keepAliveTimeout = 65000;
   server.headersTimeout = 66000;
 
-  if (process.env.EUREKA_ENABLED !== 'false') {
-    const eurekaClient = new Eureka({
-      instance: {
-        app: 'NOTIFICATION-SERVICE',
-        instanceId: `localhost:notification-service:${port}`,
-        hostName: '127.0.0.1',
-        ipAddr: '127.0.0.1',
-        statusPageUrl: `http://127.0.0.1:${port}/api/notification/hello`,
-        port: { $: port, '@enabled': true },
-        vipAddress: 'notification-service',
-        dataCenterInfo: {
-          '@class': 'com.netflix.appinfo.InstanceInfo$DefaultDataCenterInfo',
-          name: 'MyOwn',
-        },
-      },
-      eureka: {
-        host: process.env.EUREKA_HOST ?? '127.0.0.1',
-        port: Number(process.env.EUREKA_PORT ?? 8761),
-        servicePath: '/eureka/apps/',
-        maxRetries: 30,
-        requestRetryDelay: 2000,
-      },
-    });
-    eurekaClient.start((err) => {
-      if (err) {
-        console.warn('Eureka registration warning:', err.message ?? err);
-      }
-    });
-  }
+  app.get(EurekaService).register(port);
 }
 
 bootstrap();

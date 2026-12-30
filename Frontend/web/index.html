@@ -3,104 +3,189 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OralTrain v2 — Test Front-end &amp; Microservices</title>
+  <title>OralTrain — Plateforme d'Entraînement Oral</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div>
-        <span class="badge">OralTrain v2 · 4SSA6-G1</span>
-        <h1>Console Front-end — Communication Microservices</h1>
-        <p class="arch-flow">
-          Front-end (<code>:4200</code>) &rarr; API Gateway (<code>:8090</code>) &rarr; Eureka (<code>:8761</code>) &rarr; Microservices &amp; OpenFeign
-        </p>
+  <div class="app-shell">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo">OT</div>
+        <div>
+          <div class="brand-name">OralTrain</div>
+          <div class="brand-sub">4SSA6-G1 · Microservices</div>
+        </div>
       </div>
-      <div class="header-actions">
-        <button id="btn-keycloak-token" class="btn btn-accent" onclick="toggleKeycloakToken()">🔑 Obtenir Token Keycloak</button>
-        <a href="http://localhost:8099/" target="_blank" class="btn btn-outline">Keycloak</a>
-        <a href="http://localhost:8090/swagger-ui.html" target="_blank" class="btn btn-outline">Swagger UI</a>
-        <a href="http://localhost:8761/" target="_blank" class="btn btn-outline">Eureka</a>
+
+      <nav class="nav-menu">
+        <div class="nav-group">Application</div>
+        <button class="nav-item active" data-view="dashboard" onclick="switchView('dashboard')">🏠 Tableau de bord</button>
+        <button class="nav-item" data-view="subjects" onclick="switchView('subjects')">📚 Sujets Oraux</button>
+        <button class="nav-item" data-view="recordings" onclick="switchView('recordings')">🎙️ Enregistrements</button>
+        <button class="nav-item" data-view="simulations" onclick="switchView('simulations')">🎯 Simulations</button>
+        <button class="nav-item" data-view="feedbacks" onclick="switchView('feedbacks')">📝 Feedbacks</button>
+        <button class="nav-item" data-view="alerts" onclick="switchView('alerts')">📈 Progression &amp; Alertes</button>
+        <button class="nav-item" data-view="classes" onclick="switchView('classes')">🏫 Classes</button>
+        <button class="nav-item" data-view="users" onclick="switchView('users')">👥 Utilisateurs</button>
+        <button class="nav-item" data-view="notifications" onclick="switchView('notifications')">
+          🔔 Notifications <span id="notif-badge" class="nav-badge">0</span>
+        </button>
+
+        <div class="nav-group">Supervision &amp; Soutenance</div>
+        <button class="nav-item" data-view="architecture" onclick="switchView('architecture')">🔗 Flux &amp; Tests (16)</button>
+      </nav>
+
+      <div class="sidebar-links">
+        <a href="http://localhost:8761/" target="_blank">Eureka (:8761)</a>
+        <a href="http://localhost:8090/swagger-ui.html" target="_blank">Swagger (:8090)</a>
+        <a href="http://localhost:8099/" target="_blank">Keycloak (:8099)</a>
+        <a href="http://localhost:15673/" target="_blank">RabbitMQ (:15673)</a>
       </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="main-area">
+      <header class="topbar">
+        <div>
+          <h1 id="view-title">Tableau de bord</h1>
+          <div class="topbar-sub">
+            Front-end (<code>:4200</code>) &rarr; API Gateway + Keycloak JWT (<code>:8090</code>) &rarr; Eureka (<code>:8761</code>) &rarr; Microservices
+          </div>
+        </div>
+
+        <div class="auth-bar">
+          <div id="auth-status" class="auth-pill auth-off">Non connecté (401)</div>
+          <input id="login-user" type="text" value="baha" placeholder="Utilisateur" class="auth-input" />
+          <input id="login-pass" type="password" value="123456" placeholder="Mot de passe" class="auth-input" />
+          <button id="btn-login" class="btn btn-primary" onclick="loginKeycloakUser()">🔐 Connexion</button>
+          <button id="btn-keycloak-token" class="btn btn-outline-dark" onclick="toggleKeycloakToken()">🔑 Token Gateway</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- View: Dashboard -->
+        <section id="view-dashboard" class="view active">
+          <div class="kpi-grid">
+            <div class="kpi-card"><span>Utilisateurs</span><strong id="kpi-users">-</strong><small>user-service</small></div>
+            <div class="kpi-card"><span>Sujets Oraux</span><strong id="kpi-subjects">-</strong><small>content-service</small></div>
+            <div class="kpi-card"><span>Simulations</span><strong id="kpi-simulations">-</strong><small>simulation-service</small></div>
+            <div class="kpi-card"><span>Feedbacks</span><strong id="kpi-feedbacks">-</strong><small>feedback-service</small></div>
+            <div class="kpi-card"><span>Notifications</span><strong id="kpi-notifications">-</strong><small>notification-service (RabbitMQ)</small></div>
+          </div>
+
+          <div class="dash-grid">
+            <div class="card">
+              <h2>Flux Métier Agrégés (OpenFeign en direct)</h2>
+              <p class="hint">Chaque action traverse l'API Gateway sécurisée puis déclenche des appels synchrones OpenFeign entre microservices.</p>
+              <div class="btn-list">
+                <button class="btn btn-primary" onclick="callApi('GET', '/api/classes/1/dashboard', 'classroom -> user + progress')">
+                  Tableau de bord Classe <small>classroom &rarr; user + progress</small>
+                </button>
+                <button class="btn btn-primary" onclick="callApi('GET', '/api/feedbacks/1/context', 'feedback -> recording + content')">
+                  Contexte Feedback <small>feedback &rarr; recording + content</small>
+                </button>
+                <button class="btn btn-primary" onclick="callApi('GET', '/api/simulations/1/details', 'simulation -> content')">
+                  Détails Simulation <small>simulation &rarr; content</small>
+                </button>
+                <button class="btn btn-primary" onclick="callApi('GET', '/api/recommendations/1', 'progress -> content')">
+                  Recommandations Apprenant <small>progress &rarr; content</small>
+                </button>
+                <button class="btn btn-primary" onclick="callApi('GET', '/api/recordings/check-step?simulationId=1&stepId=2', 'recording -> simulation')">
+                  Vérifier Étape Audio <small>recording &rarr; simulation</small>
+                </button>
+                <button class="btn btn-primary" onclick="callApi('GET', '/api/notifications/recipient/1', 'notification -> user')">
+                  Destinataire Notification <small>notification &rarr; user</small>
+                </button>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2>📡 Communications en Direct (OpenFeign &amp; RabbitMQ)</h2>
+              <div id="comm-feed" class="comm-feed">
+                <div class="comm-item">Connectez-vous puis utilisez les modules à gauche (CRUD) ou les flux OpenFeign pour observer les échanges en temps réel.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- View: CRUD (shared for subjects, recordings, simulations, feedbacks, alerts, classes, users, notifications) -->
+        <section id="view-crud" class="view">
+          <div class="card">
+            <div class="crud-header">
+              <div>
+                <h2 id="crud-section-title">Gestion</h2>
+                <p id="crud-section-sub" class="hint"></p>
+              </div>
+              <button class="btn btn-outline-dark" onclick="loadCrudList()">↻ Rafraîchir</button>
+            </div>
+
+            <div class="crud-layout">
+              <div class="crud-form-box">
+                <h3 id="crud-form-title">Créer</h3>
+                <form id="crud-form" onsubmit="submitCrudForm(event)">
+                  <div id="crud-fields" class="crud-fields"></div>
+                  <div class="crud-form-actions">
+                    <button type="submit" id="crud-submit-btn" class="btn btn-primary">➕ Créer</button>
+                    <button type="button" id="crud-cancel-btn" class="btn btn-outline-dark" style="display:none" onclick="resetCrudForm()">Annuler</button>
+                  </div>
+                </form>
+              </div>
+
+              <div class="crud-list-box">
+                <div class="table-wrap crud-table-wrap">
+                  <table id="crud-table">
+                    <thead id="crud-thead"></thead>
+                    <tbody id="crud-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- View: Architecture & 16 Tests -->
+        <section id="view-architecture" class="view">
+          <div class="dash-grid">
+            <div class="card">
+              <h2>Tester toutes les communications (16 appels OpenFeign)</h2>
+              <p class="hint">Vérifie tous les liens synchrones entre les 8 microservices via API Gateway + Eureka.</p>
+              <button id="btn-run-all" class="btn btn-accent" onclick="runAllTests()">▶ Tester tout (16 appels)</button>
+              <div id="batch-summary" class="batch-summary"></div>
+              <div class="table-wrap">
+                <table id="batch-table">
+                  <thead>
+                    <tr><th>Flux</th><th>Statut</th><th>Temps</th></tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2>Démo Live : Modification sans duplication (<code>user-service</code> &rarr; <code>classroom-service</code>)</h2>
+              <p class="hint">Modifiez le prénom de l'utilisateur #1 dans <code>user-service</code>, puis rechargez le tableau de bord de <code>classroom-service</code>.</p>
+              <div class="demo-col">
+                <input id="prenom-input" type="text" value="Sarra-DEMO-WEB" placeholder="Nouveau prénom..." />
+                <button class="btn btn-secondary" onclick="updateUserPrenom()">1. Modifier dans user-service (PUT /api/users/1)</button>
+                <button class="btn btn-primary" onclick="callApi('GET', '/api/classes/1/dashboard', 'classroom -> user + progress')">2. Lire dans classroom-service (Dashboard)</button>
+                <button class="btn btn-outline-dark" onclick="restoreUserPrenom()">Restaurer « Sarra »</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Live JSON Inspector -->
+        <section class="card response-card">
+          <div class="response-header">
+            <h2>Inspecteur Réponse API (JSON en direct)</h2>
+            <div id="meta-info" class="meta-info">En attente d'une action...</div>
+          </div>
+          <pre id="json-output">{}</pre>
+        </section>
+      </main>
     </div>
-  </header>
-
-  <main class="container">
-    <section class="grid">
-      <div class="card">
-        <h2>1. Flux Métier Agrégés (Multi-Microservices)</h2>
-        <p class="hint">Chaque bouton envoie <strong>1 requête</strong> à l'API Gateway (<code>:8090</code>), qui déclenche des appels OpenFeign entre microservices.</p>
-        <div class="btn-list">
-          <button class="btn btn-primary" onclick="callApi('GET', '/api/classes/1/dashboard', 'classroom -> user + progress')">
-            Tableau de bord Classe <small>classroom &rarr; user + progress</small>
-          </button>
-          <button class="btn btn-primary" onclick="callApi('GET', '/api/feedbacks/1/context', 'feedback -> recording + content')">
-            Contexte Feedback <small>feedback &rarr; recording + content</small>
-          </button>
-          <button class="btn btn-primary" onclick="callApi('GET', '/api/simulations/1/details', 'simulation -> content')">
-            Détails Simulation <small>simulation &rarr; content</small>
-          </button>
-          <button class="btn btn-primary" onclick="callApi('GET', '/api/recommendations/1', 'progress -> content')">
-            Recommandations Apprenant <small>progress &rarr; content</small>
-          </button>
-          <button class="btn btn-primary" onclick="callApi('GET', '/api/recordings/check-step?simulationId=1&stepId=2', 'recording -> simulation')">
-            Vérifier Étape Audio <small>recording &rarr; simulation</small>
-          </button>
-          <button class="btn btn-primary" onclick="callApi('GET', '/api/notifications/recipient/1', 'notification -> user')">
-            Destinataire Notification <small>notification &rarr; user</small>
-          </button>
-        </div>
-      </div>
-
-      <div class="card">
-        <h2>2. Tester toutes les communications (16 appels)</h2>
-        <p class="hint">Exécute automatiquement tous les endpoints OpenFeign &amp; HTTP à travers l'API Gateway.</p>
-        <button id="btn-run-all" class="btn btn-accent" onclick="runAllTests()">
-          Tester tout (16 appels)
-        </button>
-        <div id="batch-summary" class="batch-summary"></div>
-        <div class="table-wrap">
-          <table id="batch-table">
-            <thead>
-              <tr>
-                <th>Flux</th>
-                <th>Statut</th>
-                <th>Temps</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <section class="card demo-card">
-      <h2>3. Démo Live : Modification sans duplication (<code>user-service</code> &rarr; <code>classroom-service</code>)</h2>
-      <p class="hint">
-        Modifiez le prénom de l'utilisateur #1 dans <code>user-service</code>, puis rechargez le tableau de bord de <code>classroom-service</code> pour constater la mise à jour en temps réel via OpenFeign.
-      </p>
-      <div class="demo-row">
-        <input id="prenom-input" type="text" value="Sarra-DEMO-WEB" placeholder="Nouveau prénom..." />
-        <button class="btn btn-secondary" onclick="updateUserPrenom()">
-          1. Modifier dans user-service (PUT /api/users/1)
-        </button>
-        <button class="btn btn-primary" onclick="callApi('GET', '/api/classes/1/dashboard', 'classroom -> user + progress')">
-          2. Lire dans classroom-service (Dashboard)
-        </button>
-        <button class="btn btn-outline-dark" onclick="restoreUserPrenom()">
-          Restaurer « Sarra »
-        </button>
-      </div>
-    </section>
-
-    <section class="card response-card">
-      <div class="response-header">
-        <h2>Réponse JSON en direct</h2>
-        <div id="meta-info" class="meta-info">Cliquez sur un bouton ci-dessus pour exécuter un appel.</div>
-      </div>
-      <pre id="json-output">{}</pre>
-    </section>
-  </main>
+  </div>
 
   <script src="app.js"></script>
 </body>
