@@ -36,4 +36,19 @@ public class UtilisateurDto {
 
     public List<RoleDto> getRoles() { return roles; }
     public void setRoles(List<RoleDto> roles) { this.roles = roles; }
+
+    /** Vrai lorsque user-service n'a pas répondu : seul l'identifiant est connu. */
+    private boolean indisponible;
+
+    public boolean isIndisponible() { return indisponible; }
+    public void setIndisponible(boolean indisponible) { this.indisponible = indisponible; }
+
+    public static UtilisateurDto indisponible(Long id) {
+        UtilisateurDto dto = new UtilisateurDto();
+        dto.setId(id);
+        dto.setPrenom("Utilisateur");
+        dto.setNom("n° " + id);
+        dto.setIndisponible(true);
+        return dto;
+    }
 }

@@ -1,5 +1,6 @@
 package com.oraltrainer.classroomservice.entity;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
@@ -13,6 +14,7 @@ import java.time.LocalDate;
 @Table(uniqueConstraints = @UniqueConstraint(columnNames = {"classe_id", "apprenant_id"}))
 public class Inscription {
 
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

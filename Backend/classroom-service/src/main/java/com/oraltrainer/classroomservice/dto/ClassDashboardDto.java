@@ -48,4 +48,16 @@ public class ClassDashboardDto {
 
     public List<ProgressSummaryDto> getProgressions() { return progressions; }
     public void setProgressions(List<ProgressSummaryDto> progressions) { this.progressions = progressions; }
+
+    /** null tant qu'aucune note n'est connue : 0/20 serait une fausse moyenne. */
+    private Double moyenneClasse;
+    private List<Long> apprenantsEnDifficulte = new ArrayList<>();
+    private boolean donneesPartielles;
+
+    public Double getMoyenneClasse() { return moyenneClasse; }
+    public void setMoyenneClasse(Double moyenneClasse) { this.moyenneClasse = moyenneClasse; }
+    public List<Long> getApprenantsEnDifficulte() { return apprenantsEnDifficulte; }
+    public void setApprenantsEnDifficulte(List<Long> apprenantsEnDifficulte) { this.apprenantsEnDifficulte = apprenantsEnDifficulte; }
+    public boolean isDonneesPartielles() { return donneesPartielles; }
+    public void setDonneesPartielles(boolean donneesPartielles) { this.donneesPartielles = donneesPartielles; }
 }

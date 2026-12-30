@@ -1,12 +1,16 @@
 package com.oraltrainer.classroomservice.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
+import com.oraltrainer.classroomservice.dto.ClasseUpdateRequest;
+import com.oraltrainer.classroomservice.dto.CommentaireUpdateRequest;
+import com.oraltrainer.classroomservice.dto.ParcoursUpdateRequest;
+import com.oraltrainer.classroomservice.config.RestResponses;
 import com.oraltrainer.classroomservice.dto.ClassDashboardDto;
 import com.oraltrainer.classroomservice.entity.*;
 import com.oraltrainer.classroomservice.service.ClassroomService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -50,18 +54,22 @@ public class ClasseController {
         return classroomService.getDashboard(id);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PostMapping
     @Operation(summary = "Créer une classe")
     public ResponseEntity<Classe> create(@Valid @RequestBody Classe classe) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(classroomService.createClass(classe));
+        Classe created = classroomService.createClass(classe);
+        return RestResponses.created(created, created.getId());
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PutMapping("/{id}")
     @Operation(summary = "Mettre à jour une classe")
-    public Classe update(@PathVariable Long id, @Valid @RequestBody Classe classe) {
+    public Classe update(@PathVariable Long id, @Valid @RequestBody ClasseUpdateRequest classe) {
         return classroomService.updateClass(id, classe);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PutMapping("/{id}/close")
     @Operation(summary = "Fermer une classe")
     public Classe close(@PathVariable Long id) {
@@ -83,10 +91,12 @@ public class ClasseController {
         return classroomService.findEnrollments(id);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PostMapping("/{id}/enrollments")
     @Operation(summary = "Inscrire un apprenant dans une classe (unicité classe + apprenant)")
     public ResponseEntity<Inscription> addEnrollment(@PathVariable Long id, @Valid @RequestBody Inscription inscription) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(classroomService.addEnrollment(id, inscription));
+        Inscription created = classroomService.addEnrollment(id, inscription);
+        return RestResponses.created(created, created.getId());
     }
 
     @DeleteMapping("/{id}/enrollments/{enrollmentId}")
@@ -104,15 +114,18 @@ public class ClasseController {
         return classroomService.findPaths(id);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PostMapping("/{id}/paths")
     @Operation(summary = "Assigner un parcours pédagogique à une classe")
     public ResponseEntity<ParcoursAssigne> addPath(@PathVariable Long id, @Valid @RequestBody ParcoursAssigne path) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(classroomService.addPath(id, path));
+        ParcoursAssigne created = classroomService.addPath(id, path);
+        return RestResponses.created(created, created.getId());
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PutMapping("/{id}/paths/{pathId}")
     @Operation(summary = "Modifier un parcours assigné")
-    public ParcoursAssigne updatePath(@PathVariable Long id, @PathVariable Long pathId, @Valid @RequestBody ParcoursAssigne path) {
+    public ParcoursAssigne updatePath(@PathVariable Long id, @PathVariable Long pathId, @Valid @RequestBody ParcoursUpdateRequest path) {
         return classroomService.updatePath(id, pathId, path);
     }
 
@@ -131,21 +144,24 @@ public class ClasseController {
         return classroomService.findComments(id);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PostMapping("/{id}/comments")
     @Operation(summary = "Ajouter un commentaire formateur")
     public ResponseEntity<CommentaireFormateur> addComment(
             @PathVariable Long id,
             @Valid @RequestBody CommentaireFormateur comment
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(classroomService.addComment(id, comment));
+        CommentaireFormateur created = classroomService.addComment(id, comment);
+        return RestResponses.created(created, created.getId());
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PutMapping("/{id}/comments/{commentId}")
     @Operation(summary = "Modifier un commentaire formateur")
     public CommentaireFormateur updateComment(
             @PathVariable Long id,
             @PathVariable Long commentId,
-            @Valid @RequestBody CommentaireFormateur comment
+            @Valid @RequestBody CommentaireUpdateRequest comment
     ) {
         return classroomService.updateComment(id, commentId, comment);
     }
