@@ -1,6 +1,8 @@
 import * as assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseEvent, recipientsOf, render } from './event-routing';
+import { activeLearnerIds } from '../clientfeign/user.client';
+import { UtilisateurDto } from '../dto/user.dto';
+import { concernsAllLearners, parseEvent, recipientsOf, render } from './event-routing';
 
 const event = (eventType: string, userId: number, payload: Record<string, unknown>) => ({ eventId: 'e1', eventType, userId, payload });
 
@@ -12,6 +14,13 @@ test("une alerte de progression prévient le formateur, pas l'apprenant", () => 
 test('un parcours assigné prévient chaque apprenant une seule fois', () => {
   assert.deepEqual(recipientsOf(event('class.path.assigned', 2, { apprenantIds: [1, 4, 4] })), ['1', '4']);
   assert.deepEqual(recipientsOf(event('class.path.assigned', 2, {})), []);
+});
+
+test('une publication du catalogue concerne tous les apprenants actifs', () => {
+  assert.equal(concernsAllLearners(event('exercise.published', 0, {})), true);
+  assert.equal(concernsAllLearners(event('feedback.generated', 1, {})), false);
+  const user = (id: number, statut: string, code: string) => ({ id, statut, roles: [{ code }] }) as unknown as UtilisateurDto;
+  assert.deepEqual(activeLearnerIds([user(1, 'ACTIF', 'APPRENANT'), user(2, 'ACTIF', 'FORMATEUR'), user(3, 'INACTIF', 'APPRENANT')]), ['1']);
 });
 
 test('les autres événements préviennent userId', () => {
