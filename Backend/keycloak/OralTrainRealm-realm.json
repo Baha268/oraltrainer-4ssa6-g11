@@ -2,6 +2,30 @@
   "realm": "OralTrainRealm",
   "enabled": true,
   "sslRequired": "none",
+  "roles": {
+    "realm": [
+      {
+        "name": "admin",
+        "description": "Administrateur OralTrain"
+      },
+      {
+        "name": "user",
+        "description": "Utilisateur / Apprenant OralTrain"
+      }
+    ],
+    "client": {
+      "gateway": [
+        {
+          "name": "admin",
+          "description": "Role admin client gateway"
+        },
+        {
+          "name": "user",
+          "description": "Role user client gateway"
+        }
+      ]
+    }
+  },
   "clients": [
     {
       "clientId": "gateway",
@@ -23,6 +47,54 @@
       "webOrigins": [
         "*"
       ]
+    }
+  ],
+  "users": [
+    {
+      "username": "baha",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Baha",
+      "lastName": "Sherif",
+      "email": "baha@oraltrain.tn",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "123456",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "admin"
+      ],
+      "clientRoles": {
+        "gateway": [
+          "admin"
+        ]
+      }
+    },
+    {
+      "username": "cherif",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Cherif",
+      "lastName": "OralTrain",
+      "email": "cherif@oraltrain.tn",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "123456",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "user"
+      ],
+      "clientRoles": {
+        "gateway": [
+          "user"
+        ]
+      }
     }
   ]
 }
