@@ -12,7 +12,7 @@ import java.util.List;
 /**
  * Client OpenFeign pour consulter les certifications et exercices ciblés depuis content-service.
  */
-@FeignClient(name = "content-service")
+@FeignClient(name = "content-service", fallbackFactory = ContentClientFallback.class)
 public interface ContentClient {
 
     @GetMapping("/api/certifications/{id}")

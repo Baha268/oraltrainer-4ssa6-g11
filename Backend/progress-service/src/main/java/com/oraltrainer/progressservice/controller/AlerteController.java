@@ -1,11 +1,13 @@
 package com.oraltrainer.progressservice.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
+import com.oraltrainer.progressservice.dto.AlerteUpdateRequest;
+import com.oraltrainer.progressservice.config.RestResponses;
 import com.oraltrainer.progressservice.entity.AlerteProgression;
 import com.oraltrainer.progressservice.service.ProgressService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -38,21 +40,25 @@ public class AlerteController {
         return progressService.findAlertById(id);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PostMapping
     @Operation(summary = "Créer une alerte de progression")
     public ResponseEntity<AlerteProgression> create(
             @RequestParam(required = false) Long userId,
             @Valid @RequestBody AlerteProgression alerte
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(progressService.createAlert(userId, alerte));
+        AlerteProgression created = progressService.createAlert(userId, alerte);
+        return RestResponses.created(created, created.getId());
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PutMapping("/{id}")
     @Operation(summary = "Mettre à jour une alerte")
-    public AlerteProgression update(@PathVariable Long id, @Valid @RequestBody AlerteProgression alerte) {
+    public AlerteProgression update(@PathVariable Long id, @Valid @RequestBody AlerteUpdateRequest alerte) {
         return progressService.updateAlert(id, alerte);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PutMapping("/{id}/resolve")
     @Operation(summary = "Marquer une alerte comme traitée")
     public AlerteProgression resolve(@PathVariable Long id) {

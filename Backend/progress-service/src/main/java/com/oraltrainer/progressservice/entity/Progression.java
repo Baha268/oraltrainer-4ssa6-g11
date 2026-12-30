@@ -1,5 +1,6 @@
 package com.oraltrainer.progressservice.entity;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import org.hibernate.annotations.Fetch;
@@ -15,6 +16,7 @@ import java.util.List;
 @Entity
 public class Progression {
 
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -91,25 +93,33 @@ public class Progression {
 
     public List<HistoriqueScore> getHistoriques() { return historiques; }
     public void setHistoriques(List<HistoriqueScore> historiques) {
+        // Copie avant clear() : la liste reçue peut être celle de l'entité elle-même
+        List<HistoriqueScore> copie = historiques != null ? new ArrayList<>(historiques) : new ArrayList<>();
         this.historiques.clear();
-        if (historiques != null) historiques.forEach(this::addHistorique);
+        copie.forEach(this::addHistorique);
     }
 
     public List<Objectif> getObjectifs() { return objectifs; }
     public void setObjectifs(List<Objectif> objectifs) {
+        // Copie avant clear() : la liste reçue peut être celle de l'entité elle-même
+        List<Objectif> copie = objectifs != null ? new ArrayList<>(objectifs) : new ArrayList<>();
         this.objectifs.clear();
-        if (objectifs != null) objectifs.forEach(this::addObjectif);
+        copie.forEach(this::addObjectif);
     }
 
     public List<AlerteProgression> getAlertes() { return alertes; }
     public void setAlertes(List<AlerteProgression> alertes) {
+        // Copie avant clear() : la liste reçue peut être celle de l'entité elle-même
+        List<AlerteProgression> copie = alertes != null ? new ArrayList<>(alertes) : new ArrayList<>();
         this.alertes.clear();
-        if (alertes != null) alertes.forEach(this::addAlerte);
+        copie.forEach(this::addAlerte);
     }
 
     public List<Attestation> getAttestations() { return attestations; }
     public void setAttestations(List<Attestation> attestations) {
+        // Copie avant clear() : la liste reçue peut être celle de l'entité elle-même
+        List<Attestation> copie = attestations != null ? new ArrayList<>(attestations) : new ArrayList<>();
         this.attestations.clear();
-        if (attestations != null) attestations.forEach(this::addAttestation);
+        copie.forEach(this::addAttestation);
     }
 }

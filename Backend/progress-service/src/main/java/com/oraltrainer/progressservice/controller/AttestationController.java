@@ -1,11 +1,12 @@
 package com.oraltrainer.progressservice.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
+import com.oraltrainer.progressservice.config.RestResponses;
 import com.oraltrainer.progressservice.entity.Attestation;
 import com.oraltrainer.progressservice.service.ProgressService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -40,13 +41,15 @@ public class AttestationController {
         return progressService.verifyAttestation(code);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PostMapping
     @Operation(summary = "Délivrer une nouvelle attestation")
     public ResponseEntity<Attestation> create(
             @RequestParam(required = false) Long userId,
             @Valid @RequestBody Attestation attestation
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(progressService.createAttestation(userId, attestation));
+        Attestation created = progressService.createAttestation(userId, attestation);
+        return RestResponses.created(created, created.getId());
     }
 
     @DeleteMapping("/{id}")

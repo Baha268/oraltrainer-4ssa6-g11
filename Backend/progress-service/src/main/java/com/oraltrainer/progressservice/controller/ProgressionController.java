@@ -1,12 +1,14 @@
 package com.oraltrainer.progressservice.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
+import com.oraltrainer.progressservice.dto.ProgressionUpdateRequest;
+import com.oraltrainer.progressservice.config.RestResponses;
 import com.oraltrainer.progressservice.entity.HistoriqueScore;
 import com.oraltrainer.progressservice.entity.Progression;
 import com.oraltrainer.progressservice.service.ProgressService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -42,15 +44,18 @@ public class ProgressionController {
         return progressService.findByUserId(userId);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PostMapping
     @Operation(summary = "Créer un carnet de progression")
     public ResponseEntity<Progression> create(@Valid @RequestBody Progression progression) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(progressService.createProgression(progression));
+        Progression created = progressService.createProgression(progression);
+        return RestResponses.created(created, created.getUserId());
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PutMapping("/{userId}")
     @Operation(summary = "Mettre à jour la progression d'un apprenant")
-    public Progression update(@PathVariable Long userId, @RequestBody Progression progression) {
+    public Progression update(@PathVariable Long userId, @Valid @RequestBody ProgressionUpdateRequest progression) {
         return progressService.updateProgression(userId, progression);
     }
 
@@ -67,10 +72,12 @@ public class ProgressionController {
         return progressService.getHistory(userId);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PostMapping("/{userId}/history")
     @Operation(summary = "Ajouter un point d'historique (idempotent sur sourceEventId)")
     public ResponseEntity<HistoriqueScore> addHistory(@PathVariable Long userId, @Valid @RequestBody HistoriqueScore entry) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(progressService.addHistory(userId, entry));
+        HistoriqueScore created = progressService.addHistory(userId, entry);
+        return RestResponses.createdAt(created, "/api/progress/{userId}/history", userId);
     }
 
     @GetMapping("/{userId}/trend")
