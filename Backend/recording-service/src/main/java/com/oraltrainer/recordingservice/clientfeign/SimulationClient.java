@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 /**
  * Client OpenFeign pour vérifier l'état d'une étape d'examen blanc auprès de simulation-service.
  */
-@FeignClient(name = "simulation-service")
+@FeignClient(name = "simulation-service", fallbackFactory = SimulationClientFallback.class)
 public interface SimulationClient {
 
     @GetMapping("/api/simulations/{simulationId}/steps/{stepId}/status")

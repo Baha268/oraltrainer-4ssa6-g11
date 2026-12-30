@@ -1,5 +1,6 @@
 package com.oraltrainer.recordingservice.service;
 
+import com.oraltrainer.recordingservice.dto.EnregistrementUpdateRequest;
 import com.oraltrainer.recordingservice.clientfeign.SimulationClient;
 import com.oraltrainer.recordingservice.dto.StepStatusDto;
 import com.oraltrainer.recordingservice.entity.*;
@@ -7,6 +8,7 @@ import com.oraltrainer.recordingservice.exception.ResourceNotFoundException;
 import com.oraltrainer.recordingservice.producer.RecordingProducer;
 import com.oraltrainer.recordingservice.repository.EnregistrementRepository;
 import com.oraltrainer.recordingservice.repository.FichierAudioRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -14,6 +16,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -23,23 +26,28 @@ import java.util.UUID;
 @Transactional
 public class RecordingService {
 
-    private static final int MAX_RETRIES = 3;
+    /** Valeur distribuée par le Config Server (recording-service.properties). */
+    @Value("${oraltrain.recording.max-relances:3}")
+    private int maxRelances;
 
     private final EnregistrementRepository enregistrementRepository;
     private final FichierAudioRepository fichierAudioRepository;
     private final SimulationClient simulationClient;
     private final RecordingProducer recordingProducer;
+    private final AudioAnalyzer audioAnalyzer;
 
     public RecordingService(
             EnregistrementRepository enregistrementRepository,
             FichierAudioRepository fichierAudioRepository,
             SimulationClient simulationClient,
-            RecordingProducer recordingProducer
+            RecordingProducer recordingProducer,
+            AudioAnalyzer audioAnalyzer
     ) {
         this.enregistrementRepository = enregistrementRepository;
         this.fichierAudioRepository = fichierAudioRepository;
         this.simulationClient = simulationClient;
         this.recordingProducer = recordingProducer;
+        this.audioAnalyzer = audioAnalyzer;
     }
 
     @Transactional(readOnly = true)
@@ -71,7 +79,7 @@ public class RecordingService {
         validateContext(recording.getExerciseId(), recording.getSimulationId(), recording.getEtapeId());
         verifySimulationStepIfApplicable(recording.getSimulationId(), recording.getEtapeId());
         if (recording.getAudioRef() == null || recording.getAudioRef().isBlank()) {
-            recording.setAudioRef("gridfs-" + UUID.randomUUID());
+            recording.setAudioRef("audio-" + UUID.randomUUID());
         }
         if (recording.getStatut() == null) {
             recording.setStatut(StatutTraitement.RECU);
@@ -79,8 +87,6 @@ public class RecordingService {
         if (recording.getDateCreation() == null) {
             recording.setDateCreation(LocalDateTime.now());
         }
-        recording.setTranscription(recording.getTranscription());
-        recording.setAnalyseVocale(recording.getAnalyseVocale());
         return enregistrementRepository.save(recording);
     }
 
@@ -90,8 +96,15 @@ public class RecordingService {
             Long simulationId,
             Long etapeId,
             int dureeSec,
+            Transcription transcription,
             MultipartFile file
     ) {
+        if (file.isEmpty()) {
+            throw new IllegalArgumentException("Le fichier audio est vide");
+        }
+        if (file.getContentType() == null || !file.getContentType().toLowerCase().startsWith("audio/")) {
+            throw new IllegalArgumentException("Seuls les fichiers audio sont acceptés (reçu : " + file.getContentType() + ")");
+        }
         validateContext(exerciseId, simulationId, etapeId);
         verifySimulationStepIfApplicable(simulationId, etapeId);
         Enregistrement rec = new Enregistrement();
@@ -107,7 +120,7 @@ public class RecordingService {
 
         FichierAudio audio = new FichierAudio();
         audio.setEnregistrementId(rec.getId());
-        audio.setMimeType(file.getContentType() != null ? file.getContentType() : "audio/wav");
+        audio.setMimeType(file.getContentType());
         audio.setTaille(file.getSize());
         try {
             audio.setContenu(file.getBytes());
@@ -117,35 +130,88 @@ public class RecordingService {
         audio = fichierAudioRepository.save(audio);
 
         rec.setAudioRef(audio.getId());
-        return enregistrementRepository.save(rec);
+        if (transcription != null && transcription.getTexte() != null && !transcription.getTexte().isBlank()) {
+            rec.setTranscription(transcription);
+        }
+        return analyserAudio(rec, audio);
     }
 
-    public Enregistrement update(Long id, Enregistrement updated) {
-        Enregistrement existing = findById(id);
-        validateContext(updated.getExerciseId(), updated.getSimulationId(), updated.getEtapeId());
-        existing.setUserId(updated.getUserId());
-        existing.setExerciseId(updated.getExerciseId());
-        existing.setSimulationId(updated.getSimulationId());
-        existing.setEtapeId(updated.getEtapeId());
-        existing.setDureeSec(updated.getDureeSec());
-        if (updated.getFormat() != null) {
-            existing.setFormat(updated.getFormat());
-        }
-        if (updated.getStatut() != null) {
-            existing.setStatut(updated.getStatut());
-        }
-        existing.setDerniereErreur(updated.getDerniereErreur());
-        Enregistrement saved = enregistrementRepository.save(existing);
-        if (saved.getStatut() == StatutTraitement.ECHEC) {
+    @Transactional(readOnly = true)
+    public FichierAudio getAudio(Long id) {
+        findById(id);
+        return fichierAudioRepository.findFirstByEnregistrementId(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Aucun fichier audio stocké pour l'enregistrement id=" + id));
+    }
+
+    /** Réussite : recording.analysed déclenche le feedback. Échec : recording.failed prévient l'apprenant. */
+    private Enregistrement analyserAudio(Enregistrement rec, FichierAudio audio) {
+        try {
+            AudioAnalyzer.Resultat resultat = audioAnalyzer.analyser(audio.getContenu(), rec.getTranscription());
+            rec.setDureeSec(resultat.dureeSec());
+            applyAnalysis(rec, resultat.analyse());
+            rec.setDerniereErreur(null);
+            rec.setStatut(StatutTraitement.ANALYSE);
+            Enregistrement saved = enregistrementRepository.save(rec);
+            publishAnalysed(saved);
+            return saved;
+        } catch (AnalyseImpossibleException ex) {
+            rec.setStatut(StatutTraitement.ECHEC);
+            rec.setDerniereErreur(ex.getMessage());
+            Enregistrement saved = enregistrementRepository.save(rec);
             recordingProducer.publishRecordingFailed(saved.getId(), saved.getUserId(), saved.getDerniereErreur());
-        } else if (saved.getStatut() == StatutTraitement.ANALYSE) {
-            recordingProducer.publishRecordingAnalysed(saved.getId(), saved.getUserId(), saved.getExerciseId(), saved.getSimulationId(), saved.getEtapeId());
+            return saved;
+        }
+    }
+
+    private void publishAnalysed(Enregistrement rec) {
+        recordingProducer.publishRecordingAnalysed(
+                rec.getId(), rec.getUserId(), rec.getExerciseId(), rec.getSimulationId(), rec.getEtapeId());
+    }
+
+    public Enregistrement update(Long id, EnregistrementUpdateRequest updated) {
+        Enregistrement existing = findById(id);
+        StatutTraitement previous = existing.getStatut();
+        existing.setUserId(updated.userId());
+        if (updated.exerciseId() != null) {
+            existing.setExerciseId(updated.exerciseId());
+        }
+        if (updated.simulationId() != null) {
+            existing.setSimulationId(updated.simulationId());
+        }
+        if (updated.etapeId() != null) {
+            existing.setEtapeId(updated.etapeId());
+        }
+        validateContext(existing.getExerciseId(), existing.getSimulationId(), existing.getEtapeId());
+        if (updated.dureeSec() != null) {
+            existing.setDureeSec(updated.dureeSec());
+        }
+        if (updated.format() != null) {
+            existing.setFormat(updated.format());
+        }
+        if (updated.derniereErreur() != null) {
+            existing.setDerniereErreur(updated.derniereErreur());
+        }
+        if (updated.statut() != null) {
+            if (updated.statut() == StatutTraitement.ANALYSE && existing.getAnalyseVocale() == null) {
+                throw new IllegalStateException("Le statut ANALYSE exige une analyse vocale : utilisez PUT /api/recordings/" + id + "/analysis");
+            }
+            existing.setStatut(updated.statut());
+        }
+        Enregistrement saved = enregistrementRepository.save(existing);
+        // Un événement par changement de statut : une simple modification ne relance pas la chaîne
+        if (saved.getStatut() != previous) {
+            if (saved.getStatut() == StatutTraitement.ECHEC) {
+                recordingProducer.publishRecordingFailed(saved.getId(), saved.getUserId(), saved.getDerniereErreur());
+            } else if (saved.getStatut() == StatutTraitement.ANALYSE) {
+                publishAnalysed(saved);
+            }
         }
         return saved;
     }
 
     public void delete(Long id) {
         Enregistrement existing = findById(id);
+        fichierAudioRepository.deleteByEnregistrementId(id);
         enregistrementRepository.delete(existing);
     }
 
@@ -186,6 +252,14 @@ public class RecordingService {
 
     public AnalyseVocale upsertAnalysis(Long id, AnalyseVocale input) {
         Enregistrement rec = findById(id);
+        applyAnalysis(rec, input);
+        rec.setStatut(StatutTraitement.ANALYSE);
+        Enregistrement saved = enregistrementRepository.save(rec);
+        publishAnalysed(saved);
+        return saved.getAnalyseVocale();
+    }
+
+    private void applyAnalysis(Enregistrement rec, AnalyseVocale input) {
         AnalyseVocale target = rec.getAnalyseVocale();
         if (target == null) {
             target = new AnalyseVocale();
@@ -206,10 +280,6 @@ public class RecordingService {
             target.setScorePrononciation(sp);
         }
         rec.setAnalyseVocale(target);
-        rec.setStatut(StatutTraitement.ANALYSE);
-        Enregistrement saved = enregistrementRepository.save(rec);
-        recordingProducer.publishRecordingAnalysed(saved.getId(), saved.getUserId(), saved.getExerciseId(), saved.getSimulationId(), saved.getEtapeId());
-        return saved.getAnalyseVocale();
     }
 
     public Enregistrement retry(Long id) {
@@ -217,12 +287,17 @@ public class RecordingService {
         if (rec.getStatut() != StatutTraitement.ECHEC) {
             throw new IllegalStateException("La relance n'est possible qu'à l'état ECHEC (statut actuel : " + rec.getStatut() + ")");
         }
-        if (rec.getNbTentatives() >= MAX_RETRIES) {
-            throw new IllegalStateException("Nombre maximal de tentatives atteint (" + MAX_RETRIES + ") : alerte administrateur requise");
+        if (rec.getNbTentatives() >= maxRelances) {
+            throw new IllegalStateException("Nombre maximal de tentatives atteint (" + maxRelances + ") : alerte administrateur requise");
         }
         rec.setNbTentatives(rec.getNbTentatives() + 1);
-        rec.setStatut(StatutTraitement.EN_TRANSCRIPTION);
         rec.setDerniereErreur(null);
+        Optional<FichierAudio> audio = fichierAudioRepository.findFirstByEnregistrementId(id);
+        if (audio.isPresent()) {
+            return analyserAudio(rec, audio.get());
+        }
+        // Enregistrement déclaré sans fichier : il attend une transcription et une analyse envoyées par l'API
+        rec.setStatut(StatutTraitement.EN_TRANSCRIPTION);
         return enregistrementRepository.save(rec);
     }
 

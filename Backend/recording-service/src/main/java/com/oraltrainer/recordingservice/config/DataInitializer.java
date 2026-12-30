@@ -28,7 +28,7 @@ public class DataInitializer implements CommandLineRunner {
         Enregistrement analysed = new Enregistrement();
         analysed.setUserId(1L);
         analysed.setExerciseId(1L);
-        analysed.setAudioRef("gridfs-demo-001");
+        analysed.setAudioRef("demo-001");
         analysed.setDureeSec(95);
         analysed.setFormat("wav");
         analysed.setStatut(StatutTraitement.ANALYSE);
@@ -62,12 +62,12 @@ public class DataInitializer implements CommandLineRunner {
         failed.setUserId(1L);
         failed.setSimulationId(1L);
         failed.setEtapeId(2L);
-        failed.setAudioRef("gridfs-demo-002");
+        failed.setAudioRef("demo-002");
         failed.setDureeSec(60);
         failed.setFormat("mp3");
         failed.setStatut(StatutTraitement.ECHEC);
         failed.setNbTentatives(1);
-        failed.setDerniereErreur("Timeout du speech-engine lors de la transcription");
+        failed.setDerniereErreur("Le fichier audio n'a pas pu être lu.");
         failed.setDateCreation(LocalDateTime.now().minusMinutes(5));
         repository.save(failed);
     }

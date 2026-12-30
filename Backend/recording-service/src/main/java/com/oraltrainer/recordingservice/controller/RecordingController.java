@@ -1,12 +1,14 @@
 package com.oraltrainer.recordingservice.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
+import com.oraltrainer.recordingservice.dto.EnregistrementUpdateRequest;
+import com.oraltrainer.recordingservice.config.RestResponses;
 import com.oraltrainer.recordingservice.dto.StepStatusDto;
 import com.oraltrainer.recordingservice.entity.*;
 import com.oraltrainer.recordingservice.service.RecordingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -52,7 +54,8 @@ public class RecordingController {
     @PostMapping
     @Operation(summary = "Créer un enregistrement (JSON)")
     public ResponseEntity<Enregistrement> create(@Valid @RequestBody Enregistrement enregistrement) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(recordingService.create(enregistrement));
+        Enregistrement created = recordingService.create(enregistrement);
+        return RestResponses.created(created, created.getId());
     }
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -63,15 +66,27 @@ public class RecordingController {
             @RequestParam(required = false) Long simulationId,
             @RequestParam(required = false) Long etapeId,
             @RequestParam(defaultValue = "0") int dureeSec,
+            @RequestParam(required = false) String transcription,
+            @RequestParam(defaultValue = "fr") String langue,
+            @RequestParam(defaultValue = "0") double confiance,
             @RequestPart MultipartFile audio
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(recordingService.uploadAudio(userId, exerciseId, simulationId, etapeId, dureeSec, audio));
+        Transcription spoken = null;
+        if (transcription != null && !transcription.isBlank()) {
+            spoken = new Transcription();
+            spoken.setTexte(transcription.length() > 4000 ? transcription.substring(0, 4000) : transcription);
+            spoken.setLangue(langue);
+            spoken.setMoteur("navigateur (Web Speech API)");
+            spoken.setConfiance(Math.max(0, Math.min(1, confiance)));
+        }
+        Enregistrement created = recordingService.uploadAudio(userId, exerciseId, simulationId, etapeId, dureeSec, spoken, audio);
+        return RestResponses.createdAt(created, "/api/recordings/{id}", created.getId());
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PutMapping("/{id}")
     @Operation(summary = "Mettre à jour les métadonnées d'un enregistrement")
-    public Enregistrement update(@PathVariable Long id, @Valid @RequestBody Enregistrement enregistrement) {
+    public Enregistrement update(@PathVariable Long id, @Valid @RequestBody EnregistrementUpdateRequest enregistrement) {
         return recordingService.update(id, enregistrement);
     }
 
@@ -82,6 +97,15 @@ public class RecordingController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/{id}/audio")
+    @Operation(summary = "Écouter le fichier audio d'un enregistrement")
+    public ResponseEntity<byte[]> getAudio(@PathVariable Long id) {
+        FichierAudio audio = recordingService.getAudio(id);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(audio.getMimeType()))
+                .body(audio.getContenu());
+    }
+
     @GetMapping("/{id}/transcription")
     @Operation(summary = "Consulter la transcription d'un enregistrement")
     public Transcription getTranscription(@PathVariable Long id) {
@@ -90,7 +114,7 @@ public class RecordingController {
 
     @PutMapping("/{id}/transcription")
     @Operation(summary = "Enregistrer ou mettre à jour la transcription")
-    public Transcription upsertTranscription(@PathVariable Long id, @RequestBody Transcription transcription) {
+    public Transcription upsertTranscription(@PathVariable Long id, @Valid @RequestBody Transcription transcription) {
         return recordingService.upsertTranscription(id, transcription);
     }
 
@@ -100,9 +124,10 @@ public class RecordingController {
         return recordingService.getAnalysis(id);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PutMapping("/{id}/analysis")
     @Operation(summary = "Enregistrer ou mettre à jour l'analyse vocale")
-    public AnalyseVocale upsertAnalysis(@PathVariable Long id, @RequestBody AnalyseVocale analyse) {
+    public AnalyseVocale upsertAnalysis(@PathVariable Long id, @Valid @RequestBody AnalyseVocale analyse) {
         return recordingService.upsertAnalysis(id, analyse);
     }
 

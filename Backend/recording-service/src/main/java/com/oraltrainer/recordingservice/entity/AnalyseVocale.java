@@ -1,5 +1,9 @@
 package com.oraltrainer.recordingservice.entity;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 
@@ -9,6 +13,7 @@ import jakarta.persistence.*;
 @Entity
 public class AnalyseVocale {
 
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -18,7 +23,11 @@ public class AnalyseVocale {
     private double dureeMoyennePauseSec;
     private double hauteurMoyenneHz;
     private double variationHauteur;
+    @DecimalMin("0")
+    @DecimalMax("20")
     private double scoreFluidite;
+    @DecimalMin("0")
+    @DecimalMax("20")
     private double scoreIntonation;
 
     @OneToOne(fetch = FetchType.LAZY)
@@ -27,6 +36,7 @@ public class AnalyseVocale {
     private Enregistrement enregistrement;
 
     @OneToOne(mappedBy = "analyseVocale", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @Valid
     private ScorePrononciation scorePrononciation;
 
     public Long getId() { return id; }

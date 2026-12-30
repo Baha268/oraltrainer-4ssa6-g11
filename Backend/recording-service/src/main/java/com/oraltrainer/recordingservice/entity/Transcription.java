@@ -1,14 +1,16 @@
 package com.oraltrainer.recordingservice.entity;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 
 /**
- * Transcription automatique générée par le speech-engine.
+ * Texte de la réponse, envoyé par le navigateur ou saisi par l'apprenant.
  */
 @Entity
 public class Transcription {
 
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

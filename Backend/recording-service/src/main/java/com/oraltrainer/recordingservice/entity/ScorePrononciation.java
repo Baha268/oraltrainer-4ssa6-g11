@@ -1,5 +1,8 @@
 package com.oraltrainer.recordingservice.entity;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 
@@ -9,10 +12,13 @@ import jakarta.persistence.*;
 @Entity
 public class ScorePrononciation {
 
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @DecimalMin("0")
+    @DecimalMax("20")
     private double scoreGlobal;
 
     @Column(length = 4000)
