@@ -1,5 +1,6 @@
 package com.oraltrainer.classroomservice.entity;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -15,6 +16,7 @@ import java.util.List;
 @Entity
 public class Classe {
 
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -90,19 +92,25 @@ public class Classe {
 
     public List<Inscription> getInscriptions() { return inscriptions; }
     public void setInscriptions(List<Inscription> inscriptions) {
+        // Copie avant clear() : la liste reçue peut être celle de l'entité elle-même
+        List<Inscription> copie = inscriptions != null ? new ArrayList<>(inscriptions) : new ArrayList<>();
         this.inscriptions.clear();
-        if (inscriptions != null) inscriptions.forEach(this::addInscription);
+        copie.forEach(this::addInscription);
     }
 
     public List<ParcoursAssigne> getParcours() { return parcours; }
     public void setParcours(List<ParcoursAssigne> parcours) {
+        // Copie avant clear() : la liste reçue peut être celle de l'entité elle-même
+        List<ParcoursAssigne> copie = parcours != null ? new ArrayList<>(parcours) : new ArrayList<>();
         this.parcours.clear();
-        if (parcours != null) parcours.forEach(this::addParcours);
+        copie.forEach(this::addParcours);
     }
 
     public List<CommentaireFormateur> getCommentaires() { return commentaires; }
     public void setCommentaires(List<CommentaireFormateur> commentaires) {
+        // Copie avant clear() : la liste reçue peut être celle de l'entité elle-même
+        List<CommentaireFormateur> copie = commentaires != null ? new ArrayList<>(commentaires) : new ArrayList<>();
         this.commentaires.clear();
-        if (commentaires != null) commentaires.forEach(this::addCommentaire);
+        copie.forEach(this::addCommentaire);
     }
 }

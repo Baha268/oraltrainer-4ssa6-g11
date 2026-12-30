@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * Client OpenFeign pour récupérer les indicateurs agrégés de progression depuis progress-service.
  */
-@FeignClient(name = "progress-service")
+@FeignClient(name = "progress-service", fallbackFactory = ProgressClientFallback.class)
 public interface ProgressClient {
 
     @GetMapping("/api/progress/summary")

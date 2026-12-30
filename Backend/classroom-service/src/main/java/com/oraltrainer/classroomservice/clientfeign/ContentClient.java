@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 /**
  * Client OpenFeign pour vérifier les sujets de parcours auprès de content-service.
  */
-@FeignClient(name = "content-service")
+@FeignClient(name = "content-service", fallbackFactory = ContentClientFallback.class)
 public interface ContentClient {
 
     @GetMapping("/api/subjects/{id}")

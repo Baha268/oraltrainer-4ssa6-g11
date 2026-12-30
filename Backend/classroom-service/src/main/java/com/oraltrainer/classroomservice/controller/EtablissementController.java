@@ -1,11 +1,13 @@
 package com.oraltrainer.classroomservice.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
+import com.oraltrainer.classroomservice.dto.EtablissementUpdateRequest;
+import com.oraltrainer.classroomservice.config.RestResponses;
 import com.oraltrainer.classroomservice.entity.Etablissement;
 import com.oraltrainer.classroomservice.service.ClassroomService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -34,15 +36,18 @@ public class EtablissementController {
         return classroomService.findEstablishmentById(id);
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PostMapping
     @Operation(summary = "Créer un établissement")
     public ResponseEntity<Etablissement> create(@Valid @RequestBody Etablissement etablissement) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(classroomService.createEstablishment(etablissement));
+        Etablissement created = classroomService.createEstablishment(etablissement);
+        return RestResponses.created(created, created.getId());
     }
 
+    @PreAuthorize("hasRole('admin')")
     @PutMapping("/{id}")
     @Operation(summary = "Mettre à jour un établissement")
-    public Etablissement update(@PathVariable Long id, @Valid @RequestBody Etablissement etablissement) {
+    public Etablissement update(@PathVariable Long id, @Valid @RequestBody EtablissementUpdateRequest etablissement) {
         return classroomService.updateEstablishment(id, etablissement);
     }
 
