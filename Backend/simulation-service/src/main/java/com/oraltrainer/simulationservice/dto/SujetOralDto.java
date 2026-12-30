@@ -33,4 +33,10 @@ public class SujetOralDto {
 
     public CertificationDto getCertification() { return certification; }
     public void setCertification(CertificationDto certification) { this.certification = certification; }
+
+    /** Vrai lorsque content-service n'a pas répondu (fallback OpenFeign). */
+    private boolean indisponible;
+
+    public boolean isIndisponible() { return indisponible; }
+    public void setIndisponible(boolean indisponible) { this.indisponible = indisponible; }
 }
