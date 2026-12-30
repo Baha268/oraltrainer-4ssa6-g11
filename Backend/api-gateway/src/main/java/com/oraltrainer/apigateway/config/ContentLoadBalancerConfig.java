@@ -5,10 +5,20 @@ import org.springframework.cloud.loadbalancer.core.RandomLoadBalancer;
 import org.springframework.cloud.loadbalancer.core.ReactorLoadBalancer;
 import org.springframework.cloud.loadbalancer.core.ServiceInstanceListSupplier;
 import org.springframework.cloud.loadbalancer.support.LoadBalancerClientFactory;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
 
+/**
+ * Répartition pour content-service : instance choisie au hasard parmi celles d'Eureka qui répondent.
+ */
 public class ContentLoadBalancerConfig {
+
+    @Bean
+    public InstancesEnPanneSupplier instancesEnPanneSupplier(ConfigurableApplicationContext context) {
+        return new InstancesEnPanneSupplier(
+                ServiceInstanceListSupplier.builder().withDiscoveryClient().withCaching().build(context));
+    }
 
     @Bean
     public ReactorLoadBalancer<ServiceInstance> randomLoadBalancer(
