@@ -1,5 +1,8 @@
 package com.oraltrainer.feedbackservice.service;
 
+import com.oraltrainer.feedbackservice.exception.ServiceIndisponibleException;
+import com.oraltrainer.feedbackservice.dto.FeedbackAdjustRequest;
+import com.oraltrainer.feedbackservice.dto.FeedbackUpdateRequest;
 import com.oraltrainer.feedbackservice.clientfeign.ContentClient;
 import com.oraltrainer.feedbackservice.clientfeign.RecordingClient;
 import com.oraltrainer.feedbackservice.dto.AnalyseVocaleDto;
@@ -18,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Service métier de gestion des feedbacks pédagogiques, validation formateur, corrections et recommandations.
@@ -32,6 +37,7 @@ public class FeedbackService {
     private final RecordingClient recordingClient;
     private final ContentClient contentClient;
     private final FeedbackProducer feedbackProducer;
+    private final FeedbackGenerator feedbackGenerator;
 
     public FeedbackService(
             FeedbackRepository feedbackRepository,
@@ -39,7 +45,8 @@ public class FeedbackService {
             RecommandationRepository recommandationRepository,
             RecordingClient recordingClient,
             ContentClient contentClient,
-            FeedbackProducer feedbackProducer
+            FeedbackProducer feedbackProducer,
+            FeedbackGenerator feedbackGenerator
     ) {
         this.feedbackRepository = feedbackRepository;
         this.correctionRepository = correctionRepository;
@@ -47,6 +54,7 @@ public class FeedbackService {
         this.recordingClient = recordingClient;
         this.contentClient = contentClient;
         this.feedbackProducer = feedbackProducer;
+        this.feedbackGenerator = feedbackGenerator;
     }
 
     @Transactional(readOnly = true)
@@ -78,17 +86,67 @@ public class FeedbackService {
     @Transactional(readOnly = true)
     public FeedbackContextDto getContext(Long id) {
         Feedback fb = findById(id);
-        TranscriptionDto transcription = recordingClient.getTranscription(fb.getRecordingId());
-        AnalyseVocaleDto analyseVocale = recordingClient.getAnalysis(fb.getRecordingId());
+        boolean partial = false;
+        TranscriptionDto transcription = null;
+        AnalyseVocaleDto analyseVocale = null;
+        try {
+            transcription = optional(() -> recordingClient.getTranscription(fb.getRecordingId()));
+            analyseVocale = optional(() -> recordingClient.getAnalysis(fb.getRecordingId()));
+        } catch (ServiceIndisponibleException ex) {
+            partial = true;
+        }
         ExerciceDto exercice = null;
         GrilleEvaluationDto grille = null;
         if (fb.getExerciseId() != null) {
-            exercice = contentClient.getExerciseById(fb.getExerciseId());
-            if (exercice != null && exercice.getGrille() != null && exercice.getGrille().getId() != null) {
-                grille = contentClient.getRubricById(exercice.getGrille().getId());
-            }
+            exercice = optional(() -> contentClient.getExerciseById(fb.getExerciseId()));
+            grille = rubricOf(exercice);
+            partial = partial || (exercice != null && exercice.isIndisponible());
         }
-        return new FeedbackContextDto(fb, transcription, analyseVocale, exercice, grille);
+        FeedbackContextDto context = new FeedbackContextDto(fb, transcription, analyseVocale, exercice, grille);
+        context.setDonneesPartielles(partial);
+        return context;
+    }
+
+    /**
+     * Génération automatique après recording.analysed. Les données sont lues chez les autres services
+     * avec OpenFeign ; si recording-service est arrêté, l'exception fait rejouer le message par RabbitMQ.
+     */
+    public Optional<Feedback> generate(Long recordingId, Long userId, Long exerciseId, Long simulationId, Long etapeId) {
+        if (feedbackRepository.existsByRecordingId(recordingId)) {
+            return Optional.empty();
+        }
+        AnalyseVocaleDto analyse = optional(() -> recordingClient.getAnalysis(recordingId));
+        TranscriptionDto transcription = optional(() -> recordingClient.getTranscription(recordingId));
+        ExerciceDto exercice = exerciseId != null ? optional(() -> contentClient.getExerciseById(exerciseId)) : null;
+
+        Feedback feedback = new Feedback();
+        feedback.setUserId(userId);
+        feedback.setRecordingId(recordingId);
+        feedback.setExerciseId(exerciseId);
+        feedback.setSimulationId(simulationId);
+        feedback.setEtapeId(etapeId);
+        if (!feedbackGenerator.remplir(feedback, analyse, transcription, rubricOf(exercice))) {
+            return Optional.empty();
+        }
+        Feedback saved = feedbackRepository.save(feedback);
+        feedbackProducer.publishFeedbackGenerated(saved);
+        return Optional.of(saved);
+    }
+
+    private GrilleEvaluationDto rubricOf(ExerciceDto exercice) {
+        if (exercice == null || exercice.getGrille() == null || exercice.getGrille().getId() == null) {
+            return null;
+        }
+        return optional(() -> contentClient.getRubricById(exercice.getGrille().getId()));
+    }
+
+    /** Une donnée facultative absente chez le service distant (404) ne bloque pas le feedback. */
+    private static <T> T optional(Supplier<T> remoteCall) {
+        try {
+            return remoteCall.get();
+        } catch (ResourceNotFoundException ex) {
+            return null;
+        }
     }
 
     public Feedback create(Feedback feedback) {
@@ -101,32 +159,41 @@ public class FeedbackService {
         if (feedback.getStatut() == null) {
             feedback.setStatut(StatutFeedback.GENERE);
         }
-        feedback.setScoresCriteres(feedback.getScoresCriteres());
-        feedback.setCorrections(feedback.getCorrections());
-        feedback.setRecommandations(feedback.getRecommandations());
         Feedback saved = feedbackRepository.save(feedback);
         feedbackProducer.publishFeedbackGenerated(saved);
         return saved;
     }
 
-    public Feedback update(Long id, Feedback updated) {
+    public Feedback update(Long id, FeedbackUpdateRequest updated) {
         Feedback existing = findById(id);
-        feedbackRepository.findByRecordingId(updated.getRecordingId())
+        feedbackRepository.findByRecordingId(updated.recordingId())
                 .filter(other -> !other.getId().equals(id))
                 .ifPresent(other -> {
-                    throw new IllegalStateException("recordingId déjà lié à un autre feedback : " + updated.getRecordingId());
+                    throw new IllegalStateException("recordingId déjà lié à un autre feedback : " + updated.recordingId());
                 });
-        existing.setUserId(updated.getUserId());
-        existing.setRecordingId(updated.getRecordingId());
-        existing.setExerciseId(updated.getExerciseId());
-        existing.setSimulationId(updated.getSimulationId());
-        existing.setScoreGlobal(updated.getScoreGlobal());
-        if (updated.getNiveauEstime() != null) {
-            existing.setNiveauEstime(updated.getNiveauEstime());
+        existing.setUserId(updated.userId());
+        existing.setRecordingId(updated.recordingId());
+        if (updated.exerciseId() != null) {
+            existing.setExerciseId(updated.exerciseId());
         }
-        existing.setScoresCriteres(updated.getScoresCriteres());
-        existing.setCorrections(updated.getCorrections());
-        existing.setRecommandations(updated.getRecommandations());
+        if (updated.simulationId() != null) {
+            existing.setSimulationId(updated.simulationId());
+        }
+        if (updated.scoreGlobal() != null) {
+            existing.setScoreGlobal(updated.scoreGlobal());
+        }
+        if (updated.niveauEstime() != null) {
+            existing.setNiveauEstime(updated.niveauEstime());
+        }
+        if (updated.scoresCriteres() != null) {
+            existing.setScoresCriteres(updated.scoresCriteres());
+        }
+        if (updated.corrections() != null) {
+            existing.setCorrections(updated.corrections());
+        }
+        if (updated.recommandations() != null) {
+            existing.setRecommandations(updated.recommandations());
+        }
         return feedbackRepository.save(existing);
     }
 
@@ -140,16 +207,11 @@ public class FeedbackService {
         return saved;
     }
 
-    public Feedback adjust(Long id, Long formateurId, Feedback adjustment) {
+    public Feedback adjust(Long id, Long formateurId, FeedbackAdjustRequest adjustment) {
         Feedback existing = findById(id);
-        if (adjustment.getScoreGlobal() > 0) {
-            existing.setScoreGlobal(adjustment.getScoreGlobal());
-        }
-        if (adjustment.getNiveauEstime() != null) {
-            existing.setNiveauEstime(adjustment.getNiveauEstime());
-        }
-        if (adjustment.getScoresCriteres() != null && !adjustment.getScoresCriteres().isEmpty()) {
-            for (ScoreCritere patch : adjustment.getScoresCriteres()) {
+        boolean criteriaAdjusted = adjustment.scoresCriteres() != null && !adjustment.scoresCriteres().isEmpty();
+        if (criteriaAdjusted) {
+            for (ScoreCritere patch : adjustment.scoresCriteres()) {
                 existing.getScoresCriteres().stream()
                         .filter(sc -> sc.getCritere() == patch.getCritere())
                         .findFirst()
@@ -161,6 +223,14 @@ public class FeedbackService {
                         });
             }
         }
+        if (adjustment.scoreGlobal() != null) {
+            existing.setScoreGlobal(adjustment.scoreGlobal());
+        } else if (criteriaAdjusted) {
+            existing.setScoreGlobal(FeedbackGenerator.moyennePonderee(existing.getScoresCriteres()));
+        }
+        existing.setNiveauEstime(adjustment.niveauEstime() != null
+                ? adjustment.niveauEstime()
+                : BaremeCecrl.niveau(existing.getScoreGlobal()));
         existing.setStatut(StatutFeedback.AJUSTE);
         existing.setValidePar(formateurId);
         existing.setDateValidation(LocalDateTime.now());

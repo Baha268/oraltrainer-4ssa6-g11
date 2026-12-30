@@ -1,24 +1,23 @@
 package com.oraltrainer.feedbackservice.producer;
 
-import com.oraltrainer.feedbackservice.config.RabbitMQConfig;
 import com.oraltrainer.feedbackservice.dto.OralEvent;
 import com.oraltrainer.feedbackservice.entity.Feedback;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Producteur RabbitMQ de feedback-service (publie feedback.generated et feedback.validated sur oral.events).
+ * Événements de feedback-service : feedback.generated et feedback.validated.
  */
 @Service
 public class FeedbackProducer {
 
-    private final RabbitTemplate rabbitTemplate;
+    private final OralEventPublisher publisher;
 
-    public FeedbackProducer(RabbitTemplate rabbitTemplate) {
-        this.rabbitTemplate = rabbitTemplate;
+    public FeedbackProducer(OralEventPublisher publisher) {
+        this.publisher = publisher;
     }
 
     public void publishFeedbackGenerated(Feedback feedback) {
@@ -35,12 +34,14 @@ public class FeedbackProducer {
         payload.put("recordingId", feedback.getRecordingId());
         if (feedback.getExerciseId() != null) payload.put("exerciseId", feedback.getExerciseId());
         if (feedback.getSimulationId() != null) payload.put("simulationId", feedback.getSimulationId());
-        payload.put("scoreGlobal", feedback.getScoreGlobal());
-        payload.put("niveauEstime", feedback.getNiveauEstime() != null ? feedback.getNiveauEstime().name() : "B1");
+        if (feedback.getEtapeId() != null) payload.put("etapeId", feedback.getEtapeId());
         if (feedback.getValidePar() != null) payload.put("validePar", feedback.getValidePar());
-
-        OralEvent event = OralEvent.of(eventType, "feedback-service", feedback.getUserId(), payload);
-        rabbitTemplate.convertAndSend(RabbitMQConfig.EXCHANGE_ORAL_EVENTS, eventType, event);
-        System.out.println("[RabbitMQ PRODUCER] feedback-service ---> " + eventType + " (feedbackId=" + feedback.getId() + ")");
+        payload.put("scoreGlobal", feedback.getScoreGlobal());
+        payload.put("niveauEstime", feedback.getNiveauEstime().name());
+        // progress-service enregistre une mesure par critère
+        Map<String, Double> scores = new LinkedHashMap<>();
+        feedback.getScoresCriteres().forEach(sc -> scores.put(sc.getCritere().name(), sc.getScoreRetenu()));
+        payload.put("scoresParCritere", scores);
+        publisher.publish(OralEvent.of(eventType, "feedback-service", feedback.getUserId(), payload));
     }
 }

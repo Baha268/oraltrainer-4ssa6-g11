@@ -40,4 +40,10 @@ public class ExerciceDto {
 
     public GrilleEvaluationDto getGrille() { return grille; }
     public void setGrille(GrilleEvaluationDto grille) { this.grille = grille; }
+
+    /** Vrai lorsque content-service n'a pas répondu (fallback OpenFeign). */
+    private boolean indisponible;
+
+    public boolean isIndisponible() { return indisponible; }
+    public void setIndisponible(boolean indisponible) { this.indisponible = indisponible; }
 }
