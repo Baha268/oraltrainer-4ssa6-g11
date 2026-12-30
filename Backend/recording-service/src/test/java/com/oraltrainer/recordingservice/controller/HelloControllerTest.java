@@ -1,5 +1,6 @@
 package com.oraltrainer.recordingservice.controller;
 
+import com.oraltrainer.recordingservice.config.TestTokens;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -11,7 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = {"eureka.client.enabled=false"})
+@SpringBootTest
 @AutoConfigureMockMvc
 class HelloControllerTest {
 
@@ -20,7 +21,7 @@ class HelloControllerTest {
 
     @Test
     void shouldReturnHelloResponse() throws Exception {
-        mockMvc.perform(get("/api/recording/hello"))
+        mockMvc.perform(get("/api/recording/hello").with(TestTokens.user()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Hello from recording-service!"))
                 .andExpect(jsonPath("$.service").value("recording-service"))
@@ -34,7 +35,7 @@ class HelloControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.info.title").value("OralTrain - Recording Service API"))
                 .andExpect(jsonPath("$.info.version").value("2.0.0"))
-                .andExpect(jsonPath("$.info.description", containsString("analyse vocale")))
+                .andExpect(jsonPath("$.info.description", containsString("analyse du signal")))
                 .andExpect(jsonPath("$.paths['/api/recording/hello'].get").exists());
 
         mockMvc.perform(get("/swagger-ui/index.html"))

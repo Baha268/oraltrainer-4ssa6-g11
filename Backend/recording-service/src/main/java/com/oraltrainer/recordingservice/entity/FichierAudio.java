@@ -1,5 +1,6 @@
 package com.oraltrainer.recordingservice.entity;
 
+import jakarta.persistence.Column;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -8,7 +9,7 @@ import jakarta.persistence.Lob;
 import java.util.UUID;
 
 /**
- * Contenu binaire audio (modélisant GridFS MongoDB / stockage binaire).
+ * Contenu binaire audio, gardé dans la base du service à part des métadonnées de l'enregistrement.
  */
 @Entity
 public class FichierAudio {
@@ -23,6 +24,7 @@ public class FichierAudio {
     private long taille;
 
     @Lob
+    @Column(length = 25_000_000)
     @JsonIgnore
     private byte[] contenu;
 

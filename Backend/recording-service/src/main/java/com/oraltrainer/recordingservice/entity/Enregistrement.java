@@ -1,5 +1,6 @@
 package com.oraltrainer.recordingservice.entity;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 
@@ -11,6 +12,7 @@ import java.time.LocalDateTime;
 @Entity
 public class Enregistrement {
 
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

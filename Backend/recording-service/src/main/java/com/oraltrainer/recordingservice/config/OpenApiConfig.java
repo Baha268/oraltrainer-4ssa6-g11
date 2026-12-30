@@ -18,8 +18,8 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("OralTrain - Recording Service API")
                         .version("2.0.0")
-                        .description("Point d'entrée des productions orales : enregistrement et stockage audio (MongoDB GridFS), transcription (Whisper / Vosk) "
-                                + "et analyse vocale prosodique (débit, pauses, hauteur, prononciation, fluidité, intonation) via speech-engine, avec relance après échec.")
+                        .description("Point d'entrée des productions orales : stockage de l'audio, transcription (envoyée par le navigateur ou saisie) "
+                                + "et analyse du signal WAV (débit, pauses, hauteur de voix), avec relance après échec.")
                         .contact(new Contact()
                                 .name("OralTrain Team (4SSA6-G1)")
                                 .email("contact@oraltrain.local")
