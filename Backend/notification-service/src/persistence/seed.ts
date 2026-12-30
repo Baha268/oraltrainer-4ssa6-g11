@@ -16,6 +16,8 @@ const TEMPLATES: Array<[string, string, string]> = [
   ['attestation.issued', 'Attestation délivrée', 'Niveau {{niveau}} attesté. Code de vérification : {{codeVerification}}.'],
   ['class.path.assigned', 'Nouveau parcours assigné', 'Votre classe n° {{classeId}} a un nouveau parcours à préparer.'],
   ['trainer.comment.added', 'Commentaire de votre formateur', '{{contenu}}'],
+  ['exercise.published', 'Nouvel exercice', '« {{titre}} » (niveau {{niveau}}) est disponible dans Exercices.'],
+  ['subject.published', "Nouveau sujet d'examen", '« {{titre}} » est disponible dans Examens blancs.'],
 ];
 
 /** Données de démonstration, insérées une seule fois ($setOnInsert). */
@@ -32,18 +34,18 @@ export class DatabaseSeeder implements OnModuleInit {
 
   async onModuleInit(): Promise<void> {
     await this.events.init(); // l'index unique existe avant la lecture du premier message
-    if ((await this.templates.estimatedDocumentCount()) > 0) {
+    const firstStart = (await this.templates.estimatedDocumentCount()) === 0;
+    // Un modèle ajouté dans une nouvelle version arrive aussi dans une base existante ; un modèle modifié est gardé
+    for (const [i, [eventType, sujet, corps]] of TEMPLATES.entries()) {
+      await this.templates.updateOne(
+        { eventType, canal: Canal.IN_APP },
+        { $setOnInsert: { _id: String(i + 1), sujet, corps } },
+        { upsert: true, setDefaultsOnInsert: true },
+      );
+    }
+    if (!firstStart) {
       return;
     }
-    await this.templates.insertMany(
-      TEMPLATES.map(([eventType, sujet, corps], i) => ({
-        _id: String(i + 1),
-        eventType,
-        canal: Canal.IN_APP,
-        sujet,
-        corps,
-      })),
-    );
     await this.upsert(this.notifications, '1', {
       userId: '1',
       titre: 'Feedback disponible',

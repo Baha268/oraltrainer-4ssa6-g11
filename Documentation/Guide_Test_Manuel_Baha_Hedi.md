@@ -63,8 +63,9 @@ Ouvrir http://localhost:8761
    - [ ] L'exercice **n'apparaît pas**.
 5. Fenêtre `rim` : **Publier**. Fenêtre `sarra` : recharger.
    - [ ] L'exercice **apparaît**.
+   - [ ] **Notifications** contient « Nouvel exercice » (RabbitMQ, événement `exercise.published`).
 6. Fenêtre `rim` : **Modifier**, changer seulement le titre, **Enregistrer**.
-   - [ ] Le titre change ; le statut reste **Publié** et la consigne est conservée.
+   - [ ] Le titre change ; le statut reste **Publié** et la consigne est conservée. Sarra ne reçoit **pas** de deuxième notification.
 7. Fenêtre `rim` : **Archiver**. Fenêtre `sarra` : recharger.
    - [ ] L'exercice a disparu chez Sarra.
 8. Fenêtre `rim` : **Supprimer**, puis confirmer.
@@ -83,6 +84,7 @@ Ouvrir http://localhost:8761
 5. Fenêtre `sarra` : **Examens blancs**, choisir « Certification test ».
    - [ ] « Aucun sujet publié pour cette certification. »
 6. Fenêtre `rim` : **Publier** le sujet. Fenêtre `sarra` : recharger, choisir « Certification test ».
+   - [ ] Sarra reçoit « Nouveau sujet d'examen ».
    - [ ] « Les réseaux sociaux » est proposé. **Ne pas cliquer sur « Préparer l'examen »** : un examen créé ne se supprime pas depuis l'application.
 7. Fenêtre `rim` : **Certifications**, supprimer « Certification test ».
    - [ ] Refus : « Cette donnée existe déjà ou est encore utilisée par une autre ressource. »
@@ -386,7 +388,7 @@ docker compose up -d
 mvn test -pl Backend/content-service,Backend/classroom-service
 ```
 
-- [ ] `BUILD SUCCESS` : 12 tests pour Baha, 15 pour Hedi.
+- [ ] `BUILD SUCCESS` : 14 tests pour Baha, 15 pour Hedi.
 
 ---
 

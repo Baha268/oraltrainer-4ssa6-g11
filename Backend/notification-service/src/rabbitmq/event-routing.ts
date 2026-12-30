@@ -7,6 +7,13 @@ export interface OralEventMessage {
   payload?: Record<string, unknown>;
 }
 
+/** Publications du catalogue : content-service ne connaît pas les apprenants, on les demande à user-service. */
+const POUR_TOUS_LES_APPRENANTS = ['exercise.published', 'subject.published'];
+
+export function concernsAllLearners(event: OralEventMessage): boolean {
+  return POUR_TOUS_LES_APPRENANTS.includes(event.eventType);
+}
+
 /** Destinataires d'un événement. Celui qui déclenche l'action n'est pas toujours celui à prévenir. */
 export function recipientsOf(event: OralEventMessage): string[] {
   const payload = event.payload ?? {};

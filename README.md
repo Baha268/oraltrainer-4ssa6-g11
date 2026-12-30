@@ -121,7 +121,7 @@ Les services s'appellent par leur nom Eureka, jamais par une adresse écrite en 
 | `progress` | `classroom` | `GET /api/classes/by-learner/{userId}` | Formateur à prévenir en cas d'alerte |
 | `classroom` | `progress` | `GET /api/progress/summary` | Résultats affichés dans le tableau de bord |
 | `classroom` | `user`, `content` | `GET /api/users/{id}`, `GET /api/subjects/{id}` | Formateur, apprenants, sujet d'un parcours |
-| `notification` | `user` | `GET /api/users/{id}` (HTTP, adresse lue dans Eureka) | Destinataire du message |
+| `notification` | `user` | `GET /api/users`, `GET /api/users/{id}` (HTTP, adresse lue dans Eureka) | Destinataires du message |
 
 **En cas de panne**, chaque client a des délais limités, un circuit breaker Resilience4j et un repli. Selon le cas, la réponse est partielle (`donneesPartielles: true`) ou `503` avec un message clair. La gateway répond `503` avec `Retry-After`, et rejoue un `GET` sur une autre instance quand la première ne répond plus.
 
@@ -137,6 +137,7 @@ Les services s'appellent par leur nom Eureka, jamais par une adresse écrite en 
 | `progress.alert.raised`, `attestation.issued` | `progress` | `notification` | Alerte au formateur, attestation disponible |
 | `class.path.assigned`, `trainer.comment.added` | `classroom` | `notification` | Message aux apprenants concernés |
 | `user.registered` | `user` | `notification` | Message de bienvenue |
+| `exercise.published`, `subject.published` | `content` | `notification` | Tous les apprenants sont prévenus |
 
 Les files sont durables, et chacune a une file d'erreurs (`.dlq`). Un événement reçu deux fois n'est traité qu'une fois.
 

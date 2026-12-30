@@ -73,6 +73,12 @@
             <artifactId>spring-cloud-starter-loadbalancer</artifactId>
         </dependency>
 
+        <!-- Messagerie : événements publiés sur RabbitMQ -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-amqp</artifactId>
+        </dependency>
+
         <!-- Sécurité : validation du JWT Keycloak par le microservice lui-même -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
