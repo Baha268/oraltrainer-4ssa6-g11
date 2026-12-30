@@ -1,16 +1,27 @@
 package com.oraltrainer.contentservice.controller;
 
 import com.oraltrainer.contentservice.config.TestTokens;
+import com.oraltrainer.contentservice.dto.OralEvent;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -25,6 +36,37 @@ class ContentCrudTest {
 
     @Autowired
     private MockMvc mockMvc;
+    @MockBean
+    private RabbitTemplate rabbitTemplate;
+
+    @Test
+    void lesApprenantsSontPrevenusUneSeuleFoisALaPublication() throws Exception {
+        String exercice = mockMvc.perform(post("/api/exercises").with(TestTokens.admin()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"titre\":\"Débat\",\"type\":\"DIALOGUE\",\"niveau\":\"B1\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
+        verifyNoInteractions(rabbitTemplate); // un brouillon ne s'annonce pas
+
+        mockMvc.perform(put(exercice + "/publish").with(TestTokens.admin())).andExpect(status().isOk());
+        ArgumentCaptor<OralEvent> event = ArgumentCaptor.forClass(OralEvent.class);
+        verify(rabbitTemplate).convertAndSend(eq("oral.events"), eq("exercise.published"), event.capture());
+        assertThat(event.getValue().getPayload()).containsEntry("titre", "Débat").containsEntry("niveau", "B1");
+
+        // Publier à nouveau, modifier ou archiver n'envoie rien de plus
+        mockMvc.perform(put(exercice + "/publish").with(TestTokens.admin())).andExpect(status().isOk());
+        mockMvc.perform(put(exercice).with(TestTokens.admin()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"titre\":\"Débat 2\",\"type\":\"DIALOGUE\",\"niveau\":\"B1\"}")).andExpect(status().isOk());
+        mockMvc.perform(put(exercice + "/archive").with(TestTokens.admin())).andExpect(status().isOk());
+        verifyNoMoreInteractions(rabbitTemplate);
+    }
+
+    @Test
+    void unSujetEstAnnonceSeulementSIlAUneCertification() throws Exception {
+        for (String certification : new String[] {"", ",\"certification\":{\"id\":1}"}) {
+            mockMvc.perform(post("/api/subjects").with(TestTokens.admin()).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"titre\":\"Voyages\",\"statut\":\"PUBLIE\"" + certification + "}")).andExpect(status().isCreated());
+        }
+        verify(rabbitTemplate, times(1)).convertAndSend(eq("oral.events"), eq("subject.published"), any(Object.class));
+    }
 
     @Test
     void laGrilleCreeeGardeSesCriteresEtLocation() throws Exception {

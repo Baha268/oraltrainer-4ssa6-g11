@@ -6,6 +6,7 @@ import com.oraltrainer.contentservice.dto.GrilleUpdateRequest;
 import com.oraltrainer.contentservice.dto.SujetOralUpdateRequest;
 import com.oraltrainer.contentservice.entity.*;
 import com.oraltrainer.contentservice.exception.ResourceNotFoundException;
+import com.oraltrainer.contentservice.producer.ContentProducer;
 import com.oraltrainer.contentservice.repository.CertificationRepository;
 import com.oraltrainer.contentservice.repository.ExerciceRepository;
 import com.oraltrainer.contentservice.repository.GrilleEvaluationRepository;
@@ -27,17 +28,20 @@ public class ContentService {
     private final SujetOralRepository sujetRepository;
     private final ExerciceRepository exerciceRepository;
     private final GrilleEvaluationRepository grilleRepository;
+    private final ContentProducer contentProducer;
 
     public ContentService(
             CertificationRepository certificationRepository,
             SujetOralRepository sujetRepository,
             ExerciceRepository exerciceRepository,
-            GrilleEvaluationRepository grilleRepository
+            GrilleEvaluationRepository grilleRepository,
+            ContentProducer contentProducer
     ) {
         this.certificationRepository = certificationRepository;
         this.sujetRepository = sujetRepository;
         this.exerciceRepository = exerciceRepository;
         this.grilleRepository = grilleRepository;
+        this.contentProducer = contentProducer;
     }
 
     // --- Grilles d'évaluation ---
@@ -161,11 +165,12 @@ public class ContentService {
         if (sujet.getStatut() == null) {
             sujet.setStatut(StatutPublication.BROUILLON);
         }
-        return sujetRepository.save(sujet);
+        return enregistrer(sujet, null);
     }
 
     public SujetOral updateSubject(Long id, SujetOralUpdateRequest updated) {
         SujetOral existing = findSubjectById(id);
+        StatutPublication avant = existing.getStatut();
         existing.setTitre(updated.titre());
         if (updated.theme() != null) {
             existing.setTheme(updated.theme());
@@ -182,13 +187,14 @@ public class ContentService {
         if (updated.certification() != null) {
             existing.setCertification(resolveCertification(updated.certification()));
         }
-        return sujetRepository.save(existing);
+        return enregistrer(existing, avant);
     }
 
     public SujetOral changeSubjectStatus(Long id, StatutPublication statut) {
         SujetOral existing = findSubjectById(id);
+        StatutPublication avant = existing.getStatut();
         existing.setStatut(statut);
-        return sujetRepository.save(existing);
+        return enregistrer(existing, avant);
     }
 
     public void deleteSubject(Long id) {
@@ -220,11 +226,12 @@ public class ContentService {
         if (ex.getStatut() == null) {
             ex.setStatut(StatutPublication.BROUILLON);
         }
-        return exerciceRepository.save(ex);
+        return enregistrer(ex, null);
     }
 
     public Exercice updateExercise(Long id, ExerciceUpdateRequest updated) {
         Exercice existing = findExerciseById(id);
+        StatutPublication avant = existing.getStatut();
         existing.setTitre(updated.titre());
         existing.setType(updated.type());
         existing.setNiveau(updated.niveau());
@@ -243,18 +250,42 @@ public class ContentService {
         if (updated.grille() != null) {
             existing.setGrille(resolveRubric(updated.grille()));
         }
-        return exerciceRepository.save(existing);
+        return enregistrer(existing, avant);
     }
 
     public Exercice changeExerciseStatus(Long id, StatutPublication statut) {
         Exercice existing = findExerciseById(id);
+        StatutPublication avant = existing.getStatut();
         existing.setStatut(statut);
-        return exerciceRepository.save(existing);
+        return enregistrer(existing, avant);
     }
 
     public void deleteExercise(Long id) {
         Exercice existing = findExerciseById(id);
         exerciceRepository.delete(existing);
+    }
+
+    // --- Publication : les apprenants sont prévenus une seule fois, au passage à PUBLIE ---
+
+    private Exercice enregistrer(Exercice exercice, StatutPublication avant) {
+        Exercice saved = exerciceRepository.save(exercice);
+        if (vientDEtrePublie(avant, saved.getStatut())) {
+            contentProducer.publishExercisePublished(saved);
+        }
+        return saved;
+    }
+
+    private SujetOral enregistrer(SujetOral sujet, StatutPublication avant) {
+        SujetOral saved = sujetRepository.save(sujet);
+        // Sans certification, le sujet n'est proposé dans aucun examen : rien à annoncer
+        if (vientDEtrePublie(avant, saved.getStatut()) && saved.getCertification() != null) {
+            contentProducer.publishSubjectPublished(saved);
+        }
+        return saved;
+    }
+
+    private static boolean vientDEtrePublie(StatutPublication avant, StatutPublication apres) {
+        return apres == StatutPublication.PUBLIE && avant != StatutPublication.PUBLIE;
     }
 
     private GrilleEvaluation resolveRubric(GrilleEvaluation grille) {
