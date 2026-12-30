@@ -1,5 +1,9 @@
 package com.oraltrainer.feedbackservice.entity;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import org.hibernate.annotations.Fetch;
@@ -15,6 +19,7 @@ import java.util.List;
 @Entity
 public class Feedback {
 
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -30,6 +35,11 @@ public class Feedback {
 
     private Long simulationId;
 
+    /** Étape de l'examen blanc, transmise à simulation-service dans feedback.generated. */
+    private Long etapeId;
+
+    @DecimalMin("0")
+    @DecimalMax("20")
     private double scoreGlobal;
 
     @NotNull
@@ -48,14 +58,17 @@ public class Feedback {
 
     @OneToMany(mappedBy = "feedback", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @Fetch(FetchMode.SUBSELECT)
+    @Valid
     private List<ScoreCritere> scoresCriteres = new ArrayList<>();
 
     @OneToMany(mappedBy = "feedback", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @Fetch(FetchMode.SUBSELECT)
+    @Valid
     private List<Correction> corrections = new ArrayList<>();
 
     @OneToMany(mappedBy = "feedback", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @Fetch(FetchMode.SUBSELECT)
+    @Valid
     private List<Recommandation> recommandations = new ArrayList<>();
 
     public void addScoreCritere(ScoreCritere score) {
@@ -88,6 +101,9 @@ public class Feedback {
     public Long getSimulationId() { return simulationId; }
     public void setSimulationId(Long simulationId) { this.simulationId = simulationId; }
 
+    public Long getEtapeId() { return etapeId; }
+    public void setEtapeId(Long etapeId) { this.etapeId = etapeId; }
+
     public double getScoreGlobal() { return scoreGlobal; }
     public void setScoreGlobal(double scoreGlobal) { this.scoreGlobal = scoreGlobal; }
 
@@ -108,25 +124,25 @@ public class Feedback {
 
     public List<ScoreCritere> getScoresCriteres() { return scoresCriteres; }
     public void setScoresCriteres(List<ScoreCritere> scoresCriteres) {
+        // Copie avant clear() : la liste reçue peut être celle de l'entité elle-même
+        List<ScoreCritere> copie = scoresCriteres != null ? new ArrayList<>(scoresCriteres) : new ArrayList<>();
         this.scoresCriteres.clear();
-        if (scoresCriteres != null) {
-            scoresCriteres.forEach(this::addScoreCritere);
-        }
+        copie.forEach(this::addScoreCritere);
     }
 
     public List<Correction> getCorrections() { return corrections; }
     public void setCorrections(List<Correction> corrections) {
+        // Copie avant clear() : la liste reçue peut être celle de l'entité elle-même
+        List<Correction> copie = corrections != null ? new ArrayList<>(corrections) : new ArrayList<>();
         this.corrections.clear();
-        if (corrections != null) {
-            corrections.forEach(this::addCorrection);
-        }
+        copie.forEach(this::addCorrection);
     }
 
     public List<Recommandation> getRecommandations() { return recommandations; }
     public void setRecommandations(List<Recommandation> recommandations) {
+        // Copie avant clear() : la liste reçue peut être celle de l'entité elle-même
+        List<Recommandation> copie = recommandations != null ? new ArrayList<>(recommandations) : new ArrayList<>();
         this.recommandations.clear();
-        if (recommandations != null) {
-            recommandations.forEach(this::addRecommandation);
-        }
+        copie.forEach(this::addRecommandation);
     }
 }

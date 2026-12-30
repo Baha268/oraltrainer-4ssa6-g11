@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 /**
  * Client OpenFeign pour lire les exercices et grilles CECRL depuis content-service.
  */
-@FeignClient(name = "content-service")
+@FeignClient(name = "content-service", fallbackFactory = ContentClientFallback.class)
 public interface ContentClient {
 
     @GetMapping("/api/exercises/{id}")

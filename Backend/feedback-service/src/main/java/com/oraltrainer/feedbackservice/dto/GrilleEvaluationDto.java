@@ -24,4 +24,10 @@ public class GrilleEvaluationDto {
 
     public List<CritereEvaluationDto> getCriteres() { return criteres; }
     public void setCriteres(List<CritereEvaluationDto> criteres) { this.criteres = criteres; }
+
+    /** Vrai lorsque content-service n'a pas répondu (fallback OpenFeign). */
+    private boolean indisponible;
+
+    public boolean isIndisponible() { return indisponible; }
+    public void setIndisponible(boolean indisponible) { this.indisponible = indisponible; }
 }

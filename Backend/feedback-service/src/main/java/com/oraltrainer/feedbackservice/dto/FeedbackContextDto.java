@@ -43,4 +43,10 @@ public class FeedbackContextDto {
 
     public GrilleEvaluationDto getGrille() { return grille; }
     public void setGrille(GrilleEvaluationDto grille) { this.grille = grille; }
+
+    /** Vrai lorsqu'au moins un service distant n'a pas répondu. */
+    private boolean donneesPartielles;
+
+    public boolean isDonneesPartielles() { return donneesPartielles; }
+    public void setDonneesPartielles(boolean donneesPartielles) { this.donneesPartielles = donneesPartielles; }
 }
