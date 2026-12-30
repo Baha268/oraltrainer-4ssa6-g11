@@ -1,5 +1,6 @@
 import { Controller, Get, Header } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Public } from './auth/auth.decorators';
 import { collectDefaultMetrics, Registry } from 'prom-client';
 
 const register = new Registry();
@@ -7,6 +8,7 @@ register.setDefaultLabels({ application: 'notification-service' });
 collectDefaultMetrics({ register });
 
 @ApiTags('Monitoring / Prometheus')
+@Public()
 @Controller()
 export class MetricsController {
   @Get('metrics')
@@ -21,11 +23,5 @@ export class MetricsController {
   @ApiOperation({ summary: 'Alias compatible Spring Boot Actuator (/actuator/prometheus)' })
   async getActuatorPrometheus(): Promise<string> {
     return register.metrics();
-  }
-
-  @Get('actuator/health')
-  @ApiOperation({ summary: 'Health check compatible Actuator' })
-  getHealth() {
-    return { status: 'UP', service: 'notification-service' };
   }
 }

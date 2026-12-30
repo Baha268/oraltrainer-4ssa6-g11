@@ -1,10 +1,15 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
 import { randomUUID } from 'crypto';
+import { Model } from 'mongoose';
+import {
+  EventRequest,
+  NotificationRequest,
+  NotificationUpdateRequest,
+  PreferenceUpdateRequest,
+  TemplateRequest,
+  TemplateUpdateRequest,
+} from './dto/requests.dto';
 import {
   Canal,
   EvenementTraiteDto,
@@ -13,283 +18,197 @@ import {
   PreferenceNotificationDto,
   StatutTraitement,
 } from './models/notification.models';
+import { Notification, Preference, ProcessedEvent, Template } from './persistence/schemas';
+import { OralEventMessage, recipientsOf, render } from './rabbitmq/event-routing';
 
-/**
- * Service de stockage et logique CRUD pour notification-service.
- * Prêt pour connexion MongoDB via la variable d'environnement MONGO_URI.
- */
+const DUPLICATE_KEY = 11000;
+
+/** Notifications, préférences, modèles et événements traités, conservés dans MongoDB. */
 @Injectable()
 export class NotificationService {
-  // Configuration cible MongoDB (utilisée lorsque MongoDB est activé en production / Docker)
-  public static readonly DEFAULT_MONGO_URI =
-    process.env.MONGO_URI ?? 'mongodb://localhost:27017/notification_db';
+  private readonly logger = new Logger(NotificationService.name);
 
-  private seq = 10;
-  private notifications: NotificationDto[] = [];
-  private preferences: PreferenceNotificationDto[] = [];
-  private templates: ModeleMessageDto[] = [];
-  private events: EvenementTraiteDto[] = [];
+  constructor(
+    @InjectModel(Notification.name) private readonly notifications: Model<Notification>,
+    @InjectModel(Preference.name) private readonly preferences: Model<Preference>,
+    @InjectModel(Template.name) private readonly templates: Model<Template>,
+    @InjectModel(ProcessedEvent.name) private readonly events: Model<ProcessedEvent>,
+  ) {}
 
-  constructor() {
-    this.seedInitialData();
+  // --- Événements RabbitMQ ---
+
+  /**
+   * Transforme un événement en notifications. Renvoie false s'il a déjà été traité.
+   * L'id de chaque notification est déterministe : si le service s'arrête au milieu du traitement,
+   * RabbitMQ relivre le message et rien n'est créé en double.
+   */
+  async handleEvent(event: OralEventMessage): Promise<boolean> {
+    const { eventId, eventType } = event;
+    if (await this.events.exists({ eventId })) {
+      return false;
+    }
+    const template = await this.templates.findOne({ eventType, canal: Canal.IN_APP }).lean();
+    let created = 0;
+    for (const userId of recipientsOf(event)) {
+      if (!(await this.acceptsInApp(userId, eventType))) {
+        continue;
+      }
+      await this.notifications.updateOne(
+        { _id: `${eventId}:${userId}` },
+        { $setOnInsert: { userId, eventType, ...render(template, event) } },
+        { upsert: true, setDefaultsOnInsert: true },
+      );
+      created++;
+    }
+    await this.events.updateOne(
+      { eventId },
+      {
+        $setOnInsert: {
+          eventType,
+          payload: event.payload ?? {},
+          statut: created > 0 ? StatutTraitement.TRAITE : StatutTraitement.IGNORE,
+        },
+      },
+      { upsert: true, setDefaultsOnInsert: true },
+    );
+    this.logger.log(`[${eventType}] ${created} notification(s) enregistrée(s) (eventId=${eventId})`);
+    return true;
   }
 
-  private seedInitialData() {
-    const now = new Date().toISOString();
-
-    this.notifications.push(
-      {
-        id: '1',
-        userId: '1',
-        canal: Canal.IN_APP,
-        titre: 'Feedback pédagogique disponible',
-        contenu: 'Votre enregistrement sur le télétravail a obtenu 15.2/20 (B2).',
-        lue: false,
-        dateCreation: now,
-        dateLecture: null,
-      },
-      {
-        id: '2',
-        userId: '2',
-        canal: Canal.EMAIL,
-        titre: 'Alerte de progression détectée',
-        contenu: 'Stagnation détectée pour l’apprenant #1 sur la compétence FLUIDITE.',
-        lue: true,
-        dateCreation: now,
-        dateLecture: now,
-      },
-    );
-
-    this.preferences.push({
-      userId: '1',
-      emailActif: true,
-      inAppActif: true,
-      typesDesactives: [],
-    });
-
-    this.templates.push(
-      {
-        id: '1',
-        eventType: 'feedback.generated',
-        canal: Canal.IN_APP,
-        sujet: 'Feedback disponible',
-        corps: 'Votre feedback #{{feedbackId}} est prêt (score {{scoreGlobal}}/20, niveau {{niveauEstime}}).',
-      },
-      {
-        id: '2',
-        eventType: 'user.registered',
-        canal: Canal.EMAIL,
-        sujet: 'Bienvenue sur OralTrain !',
-        corps: 'Votre compte OralTrain a bien été activé.',
-      },
-    );
-
-    this.events.push({
-      id: '1',
-      eventId: 'evt-seed-notification-001',
-      eventType: 'feedback.generated',
-      payload: { feedbackId: 1, recordingId: 1, scoreGlobal: 15.2, niveauEstime: 'B2' },
-      statut: StatutTraitement.TRAITE,
-      dateReception: now,
-    });
+  private async acceptsInApp(userId: string, eventType: string): Promise<boolean> {
+    const preference = await this.preferences.findById(userId).lean();
+    return !preference || (preference.inAppActif && !preference.typesDesactives.includes(eventType));
   }
 
   // --- Notifications ---
 
-  findAllNotifications(userId?: string, lue?: string): NotificationDto[] {
-    return this.notifications.filter((n) => {
-      if (userId && n.userId !== userId) return false;
-      if (lue !== undefined && lue !== '') {
-        const expected = lue === 'true';
-        if (n.lue !== expected) return false;
-      }
-      return true;
-    });
+  async findAllNotifications(userId?: string, lue?: string): Promise<NotificationDto[]> {
+    const filter: Record<string, unknown> = {};
+    if (userId) filter.userId = userId;
+    if (lue === 'true' || lue === 'false') filter.lue = lue === 'true';
+    const found = await this.notifications.find(filter).sort({ dateCreation: -1 }).limit(200).lean();
+    return found.map(toDto<NotificationDto>);
   }
 
-  findNotificationById(id: string): NotificationDto {
-    const found = this.notifications.find((n) => n.id === id);
-    if (!found) {
-      throw new NotFoundException(`Notification introuvable : id=${id}`);
-    }
-    return found;
+  async findNotificationById(id: string): Promise<NotificationDto> {
+    return toDto(found(await this.notifications.findById(id).lean(), `Notification introuvable : id=${id}`));
   }
 
-  createNotification(input: Partial<NotificationDto>): NotificationDto {
-    if (!input.userId || !input.titre || !input.contenu) {
-      throw new BadRequestException('Les champs userId, titre et contenu sont obligatoires');
-    }
-    const created: NotificationDto = {
-      id: String(++this.seq),
-      userId: String(input.userId),
-      canal: input.canal ?? Canal.IN_APP,
-      titre: input.titre,
-      contenu: input.contenu,
-      lue: input.lue ?? false,
-      dateCreation: input.dateCreation ?? new Date().toISOString(),
-      dateLecture: input.lue ? new Date().toISOString() : null,
-    };
-    this.notifications.push(created);
-    return created;
+  async createNotification(input: NotificationRequest): Promise<NotificationDto> {
+    const created = await this.notifications.create({ ...input, dateLecture: input.lue ? new Date() : null });
+    return toDto(created.toObject());
   }
 
-  updateNotification(id: string, input: Partial<NotificationDto>): NotificationDto {
-    const existing = this.findNotificationById(id);
-    if (input.userId !== undefined) existing.userId = String(input.userId);
-    if (input.canal !== undefined) existing.canal = input.canal;
-    if (input.titre !== undefined) existing.titre = input.titre;
-    if (input.contenu !== undefined) existing.contenu = input.contenu;
+  async updateNotification(id: string, input: NotificationUpdateRequest): Promise<NotificationDto> {
+    const changes: Partial<Notification> = { ...input };
     if (input.lue !== undefined) {
-      existing.lue = input.lue;
-      existing.dateLecture = input.lue ? existing.dateLecture ?? new Date().toISOString() : null;
+      changes.dateLecture = input.lue ? new Date() : null;
     }
-    return existing;
+    const updated = await this.notifications.findByIdAndUpdate(id, { $set: changes }, { new: true }).lean();
+    return toDto(found(updated, `Notification introuvable : id=${id}`));
   }
 
-  markNotificationAsRead(id: string): NotificationDto {
-    const existing = this.findNotificationById(id);
-    existing.lue = true;
-    existing.dateLecture = new Date().toISOString();
-    return existing;
+  markNotificationAsRead(id: string): Promise<NotificationDto> {
+    return this.updateNotification(id, { lue: true });
   }
 
-  deleteNotification(id: string): void {
-    const idx = this.notifications.findIndex((n) => n.id === id);
-    if (idx === -1) {
-      throw new NotFoundException(`Notification introuvable : id=${id}`);
-    }
-    this.notifications.splice(idx, 1);
+  async deleteNotification(id: string): Promise<void> {
+    found(await this.notifications.findByIdAndDelete(id), `Notification introuvable : id=${id}`);
   }
 
   // --- Préférences ---
 
-  findAllPreferences(userId?: string): PreferenceNotificationDto[] {
-    return userId ? this.preferences.filter((p) => p.userId === userId) : this.preferences;
+  async findAllPreferences(userId?: string): Promise<PreferenceNotificationDto[]> {
+    const list = await this.preferences.find(userId ? { _id: userId } : {}).lean();
+    return list.map(preferenceDto);
   }
 
-  findPreferenceByUserId(userId: string): PreferenceNotificationDto {
-    const found = this.preferences.find((p) => p.userId === userId);
-    if (!found) {
-      throw new NotFoundException(`Préférences introuvables pour userId=${userId}`);
-    }
-    return found;
+  async findPreferenceByUserId(userId: string): Promise<PreferenceNotificationDto> {
+    return preferenceDto(
+      found(await this.preferences.findById(userId).lean(), `Préférences introuvables pour userId=${userId}`),
+    );
   }
 
-  upsertPreference(input: Partial<PreferenceNotificationDto>, routeUserId?: string): PreferenceNotificationDto {
-    const uid = String(routeUserId ?? input.userId ?? '');
-    if (!uid) {
-      throw new BadRequestException('Le champ userId est obligatoire');
-    }
-    const existing = this.preferences.find((p) => p.userId === uid);
-    if (existing) {
-      if (input.emailActif !== undefined) existing.emailActif = input.emailActif;
-      if (input.inAppActif !== undefined) existing.inAppActif = input.inAppActif;
-      if (input.typesDesactives !== undefined) existing.typesDesactives = input.typesDesactives;
-      return existing;
-    }
-    const created: PreferenceNotificationDto = {
-      userId: uid,
-      emailActif: input.emailActif ?? true,
-      inAppActif: input.inAppActif ?? true,
-      typesDesactives: input.typesDesactives ?? [],
-    };
-    this.preferences.push(created);
-    return created;
+  async upsertPreference(userId: string, input: PreferenceUpdateRequest): Promise<PreferenceNotificationDto> {
+    const { emailActif, inAppActif, typesDesactives } = input;
+    const changes = Object.fromEntries(
+      Object.entries({ emailActif, inAppActif, typesDesactives }).filter(([, value]) => value !== undefined),
+    );
+    const saved = await this.preferences
+      .findByIdAndUpdate(userId, { $set: changes }, { new: true, upsert: true, setDefaultsOnInsert: true })
+      .lean();
+    return preferenceDto(saved);
   }
 
-  deletePreference(userId: string): void {
-    const idx = this.preferences.findIndex((p) => p.userId === userId);
-    if (idx === -1) {
-      throw new NotFoundException(`Préférences introuvables pour userId=${userId}`);
-    }
-    this.preferences.splice(idx, 1);
+  async deletePreference(userId: string): Promise<void> {
+    found(await this.preferences.findByIdAndDelete(userId), `Préférences introuvables pour userId=${userId}`);
   }
 
   // --- Modèles de messages ---
 
-  findAllTemplates(): ModeleMessageDto[] {
-    return this.templates;
+  async findAllTemplates(): Promise<ModeleMessageDto[]> {
+    return (await this.templates.find().lean()).map(toDto<ModeleMessageDto>);
   }
 
-  findTemplateById(id: string): ModeleMessageDto {
-    const found = this.templates.find((t) => t.id === id);
-    if (!found) {
-      throw new NotFoundException(`Modèle introuvable : id=${id}`);
-    }
-    return found;
+  async findTemplateById(id: string): Promise<ModeleMessageDto> {
+    return toDto(found(await this.templates.findById(id).lean(), `Modèle introuvable : id=${id}`));
   }
 
-  createTemplate(input: Partial<ModeleMessageDto>): ModeleMessageDto {
-    if (!input.eventType || !input.sujet || !input.corps) {
-      throw new BadRequestException('Les champs eventType, sujet et corps sont obligatoires');
-    }
-    const created: ModeleMessageDto = {
-      id: String(++this.seq),
-      eventType: input.eventType,
-      canal: input.canal ?? Canal.IN_APP,
-      sujet: input.sujet,
-      corps: input.corps,
-    };
-    this.templates.push(created);
-    return created;
+  async createTemplate(input: TemplateRequest): Promise<ModeleMessageDto> {
+    return toDto((await this.templates.create(input)).toObject());
   }
 
-  updateTemplate(id: string, input: Partial<ModeleMessageDto>): ModeleMessageDto {
-    const existing = this.findTemplateById(id);
-    if (input.eventType !== undefined) existing.eventType = input.eventType;
-    if (input.canal !== undefined) existing.canal = input.canal;
-    if (input.sujet !== undefined) existing.sujet = input.sujet;
-    if (input.corps !== undefined) existing.corps = input.corps;
-    return existing;
+  async updateTemplate(id: string, input: TemplateUpdateRequest): Promise<ModeleMessageDto> {
+    const updated = await this.templates.findByIdAndUpdate(id, { $set: input }, { new: true }).lean();
+    return toDto(found(updated, `Modèle introuvable : id=${id}`));
   }
 
-  deleteTemplate(id: string): void {
-    const idx = this.templates.findIndex((t) => t.id === id);
-    if (idx === -1) {
-      throw new NotFoundException(`Modèle introuvable : id=${id}`);
-    }
-    this.templates.splice(idx, 1);
+  async deleteTemplate(id: string): Promise<void> {
+    found(await this.templates.findByIdAndDelete(id), `Modèle introuvable : id=${id}`);
   }
 
   // --- Événements traités (idempotence) ---
 
-  findAllEvents(): EvenementTraiteDto[] {
-    return this.events;
+  async findAllEvents(): Promise<EvenementTraiteDto[]> {
+    const list = await this.events.find().sort({ dateReception: -1 }).limit(200).lean();
+    return list.map(toDto<EvenementTraiteDto>);
   }
 
-  findEventById(id: string): EvenementTraiteDto {
-    const found = this.events.find((e) => e.id === id);
-    if (!found) {
-      throw new NotFoundException(`Événement introuvable : id=${id}`);
-    }
-    return found;
+  async findEventById(id: string): Promise<EvenementTraiteDto> {
+    return toDto(found(await this.events.findById(id).lean(), `Événement introuvable : id=${id}`));
   }
 
-  createEvent(input: Partial<EvenementTraiteDto>): EvenementTraiteDto {
+  async createEvent(input: EventRequest): Promise<EvenementTraiteDto> {
     const eventId = input.eventId ?? randomUUID();
-    if (this.events.some((e) => e.eventId === eventId)) {
-      throw new ConflictException(`Événement déjà traité (idempotence) : eventId=${eventId}`);
+    try {
+      return toDto((await this.events.create({ ...input, eventId })).toObject());
+    } catch (error) {
+      if ((error as { code?: number }).code === DUPLICATE_KEY) {
+        throw new ConflictException(`Événement déjà traité (idempotence) : eventId=${eventId}`);
+      }
+      throw error;
     }
-    if (!input.eventType) {
-      throw new BadRequestException('Le champ eventType est obligatoire');
-    }
-    const created: EvenementTraiteDto = {
-      id: String(++this.seq),
-      eventId,
-      eventType: input.eventType,
-      payload: input.payload ?? {},
-      statut: input.statut ?? StatutTraitement.TRAITE,
-      dateReception: input.dateReception ?? new Date().toISOString(),
-    };
-    this.events.push(created);
-    return created;
   }
 
-  deleteEvent(id: string): void {
-    const idx = this.events.findIndex((e) => e.id === id);
-    if (idx === -1) {
-      throw new NotFoundException(`Événement introuvable : id=${id}`);
-    }
-    this.events.splice(idx, 1);
+  async deleteEvent(id: string): Promise<void> {
+    found(await this.events.findByIdAndDelete(id), `Événement introuvable : id=${id}`);
   }
+}
+
+function found<T>(document: T | null, message: string): T {
+  if (!document) {
+    throw new NotFoundException(message);
+  }
+  return document;
+}
+
+/** Le champ technique _id de MongoDB devient id dans l'API. */
+function toDto<T>(document: { _id: string }): T {
+  const { _id, ...rest } = document;
+  return { id: _id, ...rest } as T;
+}
+
+function preferenceDto(preference: Preference): PreferenceNotificationDto {
+  const { _id, ...rest } = preference;
+  return { userId: _id, ...rest };
 }
