@@ -42,7 +42,7 @@ import { StatusComponent } from '../shared/ui';
             <form class="card stack" (ngSubmit)="enroll()">
               <h2>Inscrire un apprenant</h2>
               @if (candidates().length) {
-                <label class="field"><span>Apprenant</span><select name="learner" [(ngModel)]="learnerId">@for (u of candidates(); track u.id) { <option [ngValue]="u.id">{{ u.prenom }} {{ u.nom }}</option> }</select></label>
+                <label class="field"><span>Apprenant</span><select name="learner" [(ngModel)]="learnerId"><option [ngValue]="null" disabled>Choisir un apprenant</option>@for (u of candidates(); track u.id) { <option [ngValue]="u.id">{{ u.prenom }} {{ u.nom }}</option> }</select></label>
                 <div><button class="btn" [disabled]="!learnerId">Inscrire</button></div>
               } @else {
                 <p class="muted">Tous les apprenants connus sont déjà inscrits. Un apprenant apparaît ici après sa première connexion.</p>
@@ -60,9 +60,13 @@ import { StatusComponent } from '../shared/ui';
             </form>
             <form class="card stack" (ngSubmit)="comment()">
               <h2>Écrire un commentaire</h2>
-              <label class="field"><span>Pour</span><select name="target" [(ngModel)]="commentFor">@for (u of d.apprenants; track u.id) { <option [ngValue]="u.id">{{ u.prenom }} {{ u.nom }}</option> }</select></label>
-              <label class="field"><span>Message</span><textarea name="text" [(ngModel)]="commentText"></textarea></label>
-              <div><button class="btn" [disabled]="!commentFor || !commentText.trim()">Envoyer</button></div>
+              @if (d.apprenants.length) {
+                <label class="field"><span>Pour</span><select name="target" [(ngModel)]="commentFor"><option [ngValue]="null" disabled>Choisir un apprenant</option>@for (u of d.apprenants; track u.id) { <option [ngValue]="u.id">{{ u.prenom }} {{ u.nom }}</option> }</select></label>
+                <label class="field"><span>Message</span><textarea name="text" [(ngModel)]="commentText"></textarea></label>
+                <div><button class="btn" [disabled]="!commentFor || !commentText.trim()">Envoyer</button></div>
+              } @else {
+                <p class="muted">Aucun apprenant dans cette classe : inscrivez-en un pour pouvoir lui écrire.</p>
+              }
             </form>
           </div>
         }
