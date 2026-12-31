@@ -174,7 +174,9 @@ export class AdminComponent {
     for (const key of needed) {
       try {
         const rows = await this.api.get<Row[]>(REFS[key].endpoint);
-        this.refs.update((all) => ({ ...all, [key]: rows.map((r) => ({ id: Number(r.id), text: REFS[key].text(r) })) }));
+        const { text, only } = REFS[key];
+        const choices = rows.filter((r) => !only || only(r)).map((r) => ({ id: Number(r.id), text: text(r) }));
+        this.refs.update((all) => ({ ...all, [key]: choices }));
       } catch (e) {
         this.toast.error(this.api.message(e));
       }

@@ -14,7 +14,7 @@ export interface Field {
   optional?: boolean;
   initial?: string | number | boolean;
 }
-export type RefKey = 'users' | 'certifications' | 'subjects' | 'rubrics' | 'establishments';
+export type RefKey = 'users' | 'trainers' | 'learners' | 'certifications' | 'subjects' | 'rubrics' | 'establishments';
 /** Action sur une ligne, masquée quand la ligne est déjà dans l'état « done ». */
 export interface Action { label: string; path: string; done: string | boolean }
 export interface AdminModule {
@@ -34,8 +34,15 @@ export interface AdminModule {
 const level = (name = 'niveau', label = 'Niveau'): Field => ({ name, label, type: 'select', options: LEVELS, initial: 'B2' });
 const ACTIONS: Action[] = [{ label: 'Publier', path: 'publish', done: 'PUBLIE' }, { label: 'Archiver', path: 'archive', done: 'ARCHIVE' }];
 
-export const REFS: Record<RefKey, { endpoint: string; text: (row: Record<string, unknown>) => string }> = {
-  users: { endpoint: '/api/users', text: (u) => `${u['prenom']} ${u['nom']}` },
+type Remote = Record<string, unknown>;
+const fullName = (user: Remote) => `${user['prenom']} ${user['nom']}`;
+const hasRole = (code: string) => (user: Remote) => (user['roles'] as { code: string }[]).some((role) => role.code === code);
+
+/** « only » garde seulement les lignes utiles : un élève n'est pas proposé comme formateur. */
+export const REFS: Record<RefKey, { endpoint: string; text: (row: Remote) => string; only?: (row: Remote) => boolean }> = {
+  users: { endpoint: '/api/users', text: fullName },
+  trainers: { endpoint: '/api/users', text: fullName, only: hasRole('FORMATEUR') },
+  learners: { endpoint: '/api/users', text: fullName, only: hasRole('APPRENANT') },
   certifications: { endpoint: '/api/certifications', text: (c) => String(c['libelle']) },
   subjects: { endpoint: '/api/subjects', text: (s) => String(s['titre']) },
   rubrics: { endpoint: '/api/rubrics', text: (r) => String(r['nom']) },
@@ -77,7 +84,7 @@ export const MODULES: AdminModule[] = [
     columns: [{ key: 'nom', label: 'Nom' }, { key: 'niveau', label: 'Niveau' }, { key: 'anneeScolaire', label: 'Année' }, { key: 'statut', label: 'Statut' }],
     fields: [
       { name: 'nom', label: 'Nom', type: 'text' }, level(), { name: 'anneeScolaire', label: 'Année scolaire', type: 'text', initial: '2026-2027' },
-      { name: 'formateurId', label: 'Formateur', type: 'select', ref: 'users' }, { name: 'etablissement', label: 'Établissement', type: 'select', ref: 'establishments', nested: true, optional: true },
+      { name: 'formateurId', label: 'Formateur', type: 'select', ref: 'trainers' }, { name: 'etablissement', label: 'Établissement', type: 'select', ref: 'establishments', nested: true, optional: true },
     ],
   },
   {
@@ -101,7 +108,7 @@ export const MODULES: AdminModule[] = [
     key: 'alerts', title: 'Alertes', service: 'progress-service', endpoint: '/api/alerts', userIdInQuery: true, actions: [{ label: 'Traiter', path: 'resolve', done: true }],
     columns: [{ key: 'type', label: 'Type' }, { key: 'message', label: 'Message' }, { key: 'traitee', label: 'Traitée' }],
     fields: [
-      { name: 'userId', label: 'Apprenant', type: 'select', ref: 'users' },
+      { name: 'userId', label: 'Apprenant', type: 'select', ref: 'learners' },
       { name: 'type', label: 'Type', type: 'select', options: ['STAGNATION', 'BAISSE', 'INACTIVITE', 'OBJECTIF_EN_RETARD'], initial: 'INACTIVITE' }, { name: 'message', label: 'Message', type: 'textarea' },
     ],
   },
