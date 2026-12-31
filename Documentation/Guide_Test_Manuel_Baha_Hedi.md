@@ -216,6 +216,14 @@ Attendre 30 secondes.
 
 - [ ] La page **Exercices** marche à nouveau.
 
+### B8 bis. OpenFeign : un sujet utilisé ne se supprime pas
+
+Fenêtre `rim` : **Administration → Sujets**, supprimer « Le télétravail dans les entreprises modernes », puis confirmer.
+
+- [ ] Refus : « Ce sujet est utilisé par … examen(s) blanc(s) : archivez-le au lieu de le supprimer »
+
+Le test avec `simulation-service` arrêté est dans [Dossier_Baha_content-service.md](Dossier_Baha_content-service.md), test T3.
+
 ### B9. L'indicateur de santé
 
 Ouvrir http://localhost:8082/actuator/health
@@ -388,7 +396,7 @@ docker compose up -d
 mvn test -pl Backend/content-service,Backend/classroom-service
 ```
 
-- [ ] `BUILD SUCCESS` : 14 tests pour Baha, 15 pour Hedi.
+- [ ] `BUILD SUCCESS` : 17 tests pour Baha, 15 pour Hedi.
 
 ---
 

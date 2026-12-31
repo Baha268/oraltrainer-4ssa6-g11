@@ -114,6 +114,7 @@ Les services s'appellent par leur nom Eureka, jamais par une adresse écrite en 
 | Appelant | Appelé | Endpoint | But |
 |---|---|---|---|
 | `recording` | `simulation` | `GET /api/simulations/{id}/steps/{stepId}/status` | L'étape d'examen accepte-t-elle un enregistrement ? |
+| `content` | `simulation` | `GET /api/simulations/usage` | Le sujet est-il utilisé avant de le supprimer ? |
 | `simulation` | `content` | `GET /api/subjects/{id}`, `GET /api/certifications/{id}` | Sujet et durées de l'épreuve |
 | `feedback` | `recording` | `GET /api/recordings/{id}/transcription`, `/analysis` | Texte et mesures vocales à noter |
 | `feedback` | `content` | `GET /api/exercises/{id}`, `GET /api/rubrics/{id}` | Consigne et grille pondérée |
