@@ -95,7 +95,7 @@ export const MODULES: AdminModule[] = [
   },
   {
     key: 'recordings', title: 'Enregistrements', service: 'recording-service', endpoint: '/api/recordings', readOnly: true, fields: [],
-    columns: [{ key: 'userId', label: 'Apprenant' }, { key: 'dureeSec', label: 'Durée (s)' }, { key: 'nbTentatives', label: 'Relances' }, { key: 'dateCreation', label: 'Date' }, { key: 'statut', label: 'Statut' }],
+    columns: [{ key: 'userId', label: 'Apprenant' }, { key: 'dureeSec', label: 'Durée (s)' }, { key: 'dateCreation', label: 'Date' }, { key: 'statut', label: 'Statut' }, { key: 'derniereErreur', label: "Raison de l'échec" }],
   },
   {
     key: 'alerts', title: 'Alertes', service: 'progress-service', endpoint: '/api/alerts', userIdInQuery: true, actions: [{ label: 'Traiter', path: 'resolve', done: true }],

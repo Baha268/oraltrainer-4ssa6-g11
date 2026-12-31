@@ -37,7 +37,13 @@ import { LevelScaleComponent, ScoreComponent, StatusComponent } from '../shared/
                 </dl>
               }
             </section>
-            @if (c.transcription?.texte; as texte) { <section class="card stack"><h2>Votre texte</h2><p class="prewrap">{{ texte }}</p></section> }
+            @if (c.transcription; as t) {
+              <section class="card stack">
+                <h2>{{ session.isAdmin() ? "Texte de l'élève" : 'Votre texte' }}</h2>
+                <p class="prewrap">{{ t.texte }}</p>
+                <p class="small muted">{{ textOrigin(t.confiance) }}</p>
+              </section>
+            }
           </div>
           <div class="stack">
             <section class="card stack">
@@ -109,6 +115,12 @@ export class FeedbackComponent implements OnInit, OnDestroy {
   readonly editing = signal(false);
   readonly busy = signal(false);
   edited: Partial<Record<Skill, number>> = {};
+
+  /** Une confiance n'est enregistrée que si l'élève n'a pas modifié le texte reconnu par le navigateur. */
+  textOrigin(confiance: number): string {
+    if (confiance > 0) return 'Transcrit automatiquement à partir de la voix.';
+    return this.session.isAdmin() ? "Saisi ou corrigé par l'élève : comparez-le avec l'audio." : 'Saisi ou corrigé par vous.';
+  }
 
   async ngOnInit(): Promise<void> {
     try {
