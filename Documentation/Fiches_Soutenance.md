@@ -32,11 +32,12 @@ Une partie commune, puis une fiche par membre. Lisez le fichier cité avant de r
 
 **Valeur ajoutée.** Deux instances avec répartition de charge, et reprise automatique sur l'autre instance quand l'une s'arrête. Indicateur de santé `catalogue` personnalisé.
 
-**Démonstration.** `Show-Repartition` (script `demo-soutenance.ps1`) : les réponses viennent de `8082` et `8092`. Puis `docker stop oraltrain-content` et recommencer : le service répond toujours. Le scénario complet est dans [Scenario_Baha_content-service.md](Scenario_Baha_content-service.md).
+**Démonstration.** `Show-Repartition` (script `demo-soutenance.ps1`) : les réponses viennent de `8082` et `8092`. Puis `docker stop oraltrain-content` et recommencer : le service répond toujours. Le scénario complet est dans [Scenario_Baha_content-service.md](Scenario_Baha_content-service.md), le code et les tests dans [Dossier_Baha_content-service.md](Dossier_Baha_content-service.md).
 
 - **Quel algorithme répartit la charge ?** `RandomLoadBalancer`, pour ce service uniquement (`ContentLoadBalancerConfig.java` dans la gateway). Les autres gardent le *round robin* par défaut.
 - **Que fait la gateway si l'instance choisie est morte ?** Elle met cette instance de côté pendant 10 secondes (`InstancesEnPanneSupplier.java`), et le filtre `Retry` rejoue le `GET` sur l'autre. Seulement les `GET` : rejouer un `POST` pourrait créer deux fois la même donnée.
 - **Quelle règle vérifie une grille ?** La somme des pondérations doit faire 100 %, sinon `400`.
+- **Quel appel Feign faites-vous ?** `simulation-service`, avant de supprimer un sujet. S'il est utilisé dans un examen : `409`. Si le service est arrêté : `503`, car une suppression ne s'annule pas.
 - **Quels événements RabbitMQ publiez-vous ?** `exercise.published` et `subject.published`, une seule fois, quand l'état passe à « Publié ». `notification-service` prévient tous les apprenants.
 - **À quoi sert l'indicateur `catalogue` ?** Il compte sujets et exercices. Si la base ne répond plus, `health` passe `DOWN` et Eureka n'envoie plus de trafic.
 

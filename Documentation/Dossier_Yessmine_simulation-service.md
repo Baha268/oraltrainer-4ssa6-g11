@@ -222,6 +222,7 @@ Dossier : `Backend/simulation-service/src/main/java/com/oraltrainer/simulationse
 |---|---|---|
 | `content-service` | OpenFeign | Lire le sujet et la certification |
 | `recording-service` | Il m'appelle avec OpenFeign | Savoir si l'étape accepte un audio |
+| `content-service` | Il m'appelle avec OpenFeign | Savoir si un sujet est utilisé avant de le supprimer |
 | `feedback-service` | RabbitMQ, `feedback.generated` | Recevoir la note d'une étape |
 | `progress-service`, `notification-service` | RabbitMQ, `simulation.completed` | Annoncer le résultat |
 
@@ -232,6 +233,7 @@ Swagger : http://localhost:8090/webjars/swagger-ui/index.html?urls.primaryName=s
 | Méthode et chemin | Effet | Qui |
 |---|---|---|
 | `GET /api/simulations`, `/{id}` | Lister, lire | Tous |
+| `GET /api/simulations/usage?subjectId=1` | Nombre d'examens qui utilisent un sujet | Tous |
 | `GET /api/simulations/{id}/details` | L'examen avec son sujet et sa certification | Tous |
 | `POST /api/simulations` | Créer un examen | Tous |
 | `POST /api/simulations/{id}/start` | **Démarrer** | Tous |
@@ -342,7 +344,7 @@ Ouvrir http://localhost:8084/actuator/health
 mvn test -pl Backend/simulation-service
 ```
 
-- [ ] `BUILD SUCCESS`, 17 tests.
+- [ ] `BUILD SUCCESS`, 18 tests.
 
 ### Nettoyage
 

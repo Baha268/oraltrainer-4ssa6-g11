@@ -159,7 +159,24 @@ Relancer `Show-Repartition` : `8082` est revenu.
 
 ---
 
-## 3. En option, si le jury demande « et si les deux tombent ? »
+## 3. En option
+
+### « Où utilisez-vous OpenFeign ? » (1 min)
+
+```powershell
+Get-Jeton baha
+```
+
+```powershell
+Show-Code http://localhost:8090/api/subjects/1 -Methode DELETE
+```
+
+→ `409`, « Ce sujet est utilisé par … examen(s) blanc(s) : archivez-le au lieu de le supprimer »
+
+**Dire :**
+> « Avant de supprimer un sujet, je demande à `simulation-service` si un examen l'utilise. J'ai besoin de la réponse tout de suite, donc c'est OpenFeign et pas RabbitMQ. Et si ce service est arrêté, je refuse avec un `503` : une suppression ne s'annule pas. »
+
+### « Et si les deux instances tombent ? »
 
 ```powershell
 docker stop oraltrain-content oraltrain-content-2
@@ -213,11 +230,15 @@ La notification arrive chez Sarra dès que le service est revenu : le message at
 
 **Et si RabbitMQ est arrêté ?** L'exercice est publié quand même, en 8 secondes environ. Seule la notification est perdue, et l'erreur est notée dans les journaux. Mon service reste `UP`. → `config/MessagerieHealthIndicator.java`
 
-**Pourquoi n'utilisez-vous pas OpenFeign ?** Je n'ai besoin d'aucun autre service. Ce sont eux qui m'appellent, et ils ont besoin de la réponse pour continuer : l'appel est donc synchrone. OpenFeign est de leur côté.
+**Où utilisez-vous OpenFeign ?** Dans `deleteSubject`. Avant de supprimer un sujet, je demande à `simulation-service` combien d'examens l'utilisent. S'il y en a, je réponds `409`. → `clientfeign/SimulationClient.java`
+
+**Pourquoi refuser quand `simulation-service` est arrêté ?** Une suppression ne s'annule pas. Dans le doute, je refuse avec un `503`. → `clientfeign/SimulationClientFallback.java`
+
+**`content` appelle `simulation`, et `simulation` appelle `content` : est-ce un problème ?** Non, ce ne sont pas les mêmes opérations. Lire un sujet ne déclenche jamais l'appel vers `simulation`, donc il n'y a pas de boucle.
 
 **Les deux instances partagent-elles les données ?** Oui, la même base MySQL `content_db`. Sinon, un exercice créé sur l'une serait invisible sur l'autre. La deuxième démarre après la première, qui crée les tables.
 
-**Comment testez-vous ?** 14 tests avec MockMvc : `401`, `403`, `404`, la règle des 100 %, la modification partielle et les événements envoyés. → `mvn test -pl Backend/content-service`
+**Comment testez-vous ?** 17 tests avec MockMvc : `401`, `403`, `404`, la règle des 100 %, la modification partielle, les événements envoyés, et la suppression d'un sujet utilisé, libre, ou sans réponse de `simulation-service`. → `mvn test -pl Backend/content-service`
 
 ### Sur la répartition et les pannes
 
