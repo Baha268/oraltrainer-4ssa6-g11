@@ -18,6 +18,7 @@ public interface SimulationRepository extends JpaRepository<Simulation, Long> {
     @Query("select s from Simulation s where s.id = :id")
     Optional<Simulation> findByIdForUpdate(@Param("id") Long id);
 
+    long countBySubjectId(Long subjectId);
     List<Simulation> findByUserId(Long userId);
     List<Simulation> findByStatut(StatutSimulation statut);
     List<Simulation> findByUserIdAndStatut(Long userId, StatutSimulation statut);

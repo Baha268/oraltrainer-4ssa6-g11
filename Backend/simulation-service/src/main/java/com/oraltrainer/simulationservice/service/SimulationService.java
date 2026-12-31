@@ -7,6 +7,7 @@ import com.oraltrainer.simulationservice.clientfeign.ContentClient;
 import com.oraltrainer.simulationservice.dto.CertificationDto;
 import com.oraltrainer.simulationservice.dto.SimulationDetailDto;
 import com.oraltrainer.simulationservice.dto.SujetOralDto;
+import com.oraltrainer.simulationservice.dto.UtilisationSujetDto;
 import com.oraltrainer.simulationservice.entity.*;
 import com.oraltrainer.simulationservice.exception.ResourceNotFoundException;
 import com.oraltrainer.simulationservice.producer.SimulationProducer;
@@ -64,6 +65,11 @@ public class SimulationService {
             return simulationRepository.findByStatut(statut);
         }
         return simulationRepository.findAll();
+    }
+
+    @Transactional(readOnly = true)
+    public UtilisationSujetDto getSubjectUsage(Long subjectId) {
+        return new UtilisationSujetDto(subjectId, simulationRepository.countBySubjectId(subjectId));
     }
 
     @Transactional(readOnly = true)

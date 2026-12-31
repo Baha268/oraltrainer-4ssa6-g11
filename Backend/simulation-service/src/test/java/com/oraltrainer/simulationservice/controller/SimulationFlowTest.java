@@ -52,6 +52,18 @@ class SimulationFlowTest {
     private ObjectMapper objectMapper;
 
     @Test
+    void lesExamensQuiUtilisentUnSujetSontComptes() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            read(post("/api/simulations").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"userId\":5,\"certificationId\":1,\"subjectId\":777}"), 201);
+        }
+        mockMvc.perform(get("/api/simulations/usage?subjectId=777").with(TestTokens.admin()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.nbExamens").value(2));
+        mockMvc.perform(get("/api/simulations/usage?subjectId=778").with(TestTokens.admin()))
+                .andExpect(jsonPath("$.nbExamens").value(0));
+    }
+
+    @Test
     void examenCompletMemeSiUnFeedbackArriveAvantLaFinDeLEtape() throws Exception {
         SujetOralDto sujet = new SujetOralDto();
         sujet.setTitre("Le télétravail");

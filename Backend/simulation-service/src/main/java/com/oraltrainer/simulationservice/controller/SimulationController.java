@@ -4,6 +4,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import com.oraltrainer.simulationservice.dto.SimulationUpdateRequest;
 import com.oraltrainer.simulationservice.config.RestResponses;
 import com.oraltrainer.simulationservice.dto.SimulationDetailDto;
+import com.oraltrainer.simulationservice.dto.UtilisationSujetDto;
 import com.oraltrainer.simulationservice.entity.*;
 import com.oraltrainer.simulationservice.service.SimulationService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,6 +34,12 @@ public class SimulationController {
             @RequestParam(required = false) StatutSimulation statut
     ) {
         return simulationService.findAll(userId, statut);
+    }
+
+    @GetMapping("/usage")
+    @Operation(summary = "Compter les examens qui utilisent un sujet (appelé par content-service)")
+    public UtilisationSujetDto usage(@RequestParam Long subjectId) {
+        return simulationService.getSubjectUsage(subjectId);
     }
 
     @GetMapping("/{id}")
