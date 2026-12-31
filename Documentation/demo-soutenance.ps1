@@ -54,8 +54,9 @@ function global:Show-Repartition {
 }
 
 # Affiche le code HTTP d'un appel et le message d'erreur du service, avec ou sans jeton.
+# -Detail affiche aussi la réponse JSON.
 function global:Show-Code {
-    param([string]$Url, [string]$Methode = 'GET', [string]$Corps, [switch]$SansJeton)
+    param([string]$Url, [string]$Methode = 'GET', [string]$Corps, [switch]$SansJeton, [switch]$Detail)
     $appel = @{ Method = $Methode; Uri = $Url; UseBasicParsing = $true; TimeoutSec = 20 }
     if (-not $SansJeton) { Update-Jeton; $appel.Headers = $global:OralTrainEntetes }
     if ($Corps) {
@@ -64,7 +65,9 @@ function global:Show-Code {
     }
     $message = ''
     try {
-        $code = (Invoke-WebRequest @appel).StatusCode
+        $recu = Invoke-WebRequest @appel
+        $code = $recu.StatusCode
+        if ($Detail) { $message = ConvertTo-Json -Depth 6 -InputObject ([Text.Encoding]::UTF8.GetString($recu.RawContentStream.ToArray()) | ConvertFrom-Json) }
     } catch {
         $reponse = $_.Exception.Response
         if (-not $reponse) { Write-Host "$Methode $Url -> pas de réponse" -ForegroundColor Red; return }
@@ -79,4 +82,81 @@ function global:Show-Code {
     if ($message) { Write-Host "  $message" }
 }
 
-Write-Host 'Commandes : Get-Jeton rim | Show-Repartition | Show-Code <url> [-Methode POST] [-Corps <json>] [-SansJeton]'
+# Range dans $Cherif le numéro du compte de démonstration « cherif ». Le premier appel crée son profil,
+# comme une première connexion. Ce numéro change d'un PC à l'autre.
+function global:Find-Cherif {
+    $compte = $global:OralTrainCompte
+    Get-Jeton cherif -SansCopie
+    $global:Cherif = (Invoke-RestMethod 'http://localhost:8090/api/users/me' -Headers $global:OralTrainEntetes).id
+    Get-Jeton $compte -SansCopie
+}
+
+# Envoie un fichier audio comme le fait l'application, et montre le résultat de l'analyse.
+# Sans -Apprenant, la réponse est celle du compte « cherif ».
+# Exemple : Send-Audio .\Documentation\Audio\reponse-fr.wav -Texte "Je pense que..."
+function global:Send-Audio {
+    param([string]$Fichier, [int]$Exercice = 1, [int]$Apprenant, [string]$Texte, [string]$Type = 'audio/wav')
+    Update-Jeton
+    if (-not $Apprenant) {
+        if (-not $global:Cherif) { Find-Cherif }
+        $Apprenant = $global:Cherif
+    }
+    $chemin = (Resolve-Path $Fichier).Path
+    $options = @('-s', '-w', '\n%{http_code}', '-H', "Authorization: $($global:OralTrainEntetes.Authorization)",
+        '-F', "userId=$Apprenant", '-F', "exerciseId=$Exercice", '-F', 'langue=fr', '-F', "audio=@$chemin;type=$Type")
+    $brouillon = $null
+    if ($Texte) {
+        # Le texte passe par un fichier : les accents restent corrects
+        $brouillon = [IO.Path]::GetTempFileName()
+        [IO.File]::WriteAllText($brouillon, $Texte, (New-Object Text.UTF8Encoding $false))
+        $options += @('-F', "transcription=<$brouillon")
+    }
+    $sortie = [IO.Path]::GetTempFileName()
+    try {
+        $code = (& curl.exe @options -o $sortie 'http://localhost:8090/api/recordings/upload' | Out-String).Trim()
+        $r = [IO.File]::ReadAllText($sortie, [Text.Encoding]::UTF8) | ConvertFrom-Json
+    } finally {
+        Remove-Item $sortie
+        if ($brouillon) { Remove-Item $brouillon }
+    }
+    Write-Host "Envoi de $(Split-Path $chemin -Leaf) -> $code" -ForegroundColor Cyan
+    if ($r.detail) { Write-Host "  $($r.detail)"; return }
+    Write-Host "  enregistrement n° $($r.id), statut $($r.statut), $($r.dureeSec) s"
+    if ($r.derniereErreur) { Write-Host "  $($r.derniereErreur)" -ForegroundColor Yellow }
+    if ($r.analyseVocale) {
+        $a = $r.analyseVocale
+        Write-Host "  débit $($a.debitMotsParMin) mots/min, $($a.nbPauses) pauses, voix $($a.hauteurMoyenneHz) Hz (variation $($a.variationHauteur))"
+        Write-Host "  fluidité $($a.scoreFluidite)/20, intonation $($a.scoreIntonation)/20"
+    }
+}
+
+# Montre les messages en attente et les consommateurs de chaque file RabbitMQ.
+function global:Show-Files {
+    docker exec oraltrain-rabbitmq rabbitmqctl -q list_queues name messages_ready consumers | Sort-Object | ForEach-Object {
+        $c = $_ -split '\s+'
+        if ($c[0] -ne 'name') { Write-Host ('  {0,-34} {1} en attente, {2} consommateur(s)' -f $c[0], $c[1], $c[2]) }
+    }
+}
+
+# Remet à zéro le compte de démonstration « cherif » (et lui seul) : réponses, feedbacks, examens,
+# progression et notifications. Son profil et son inscription dans une classe sont conservés.
+function global:Reset-Cherif {
+    Find-Cherif
+    Get-Jeton rim -SansCopie
+    $entetes = $global:OralTrainEntetes
+    $api = 'http://localhost:8090/api'
+    foreach ($type in 'feedbacks', 'recordings', 'simulations', 'notifications') {
+        $liste = @((Invoke-RestMethod "$api/${type}?userId=$global:Cherif" -Headers $entetes) | Where-Object { $_.userId -eq $global:Cherif })
+        foreach ($element in $liste) { Invoke-RestMethod "$api/$type/$($element.id)" -Method Delete -Headers $entetes | Out-Null }
+        Write-Host ('  {0,-14} {1} supprimé(s)' -f $type, $liste.Count)
+    }
+    try {
+        Invoke-RestMethod "$api/progress/$global:Cherif" -Method Delete -Headers $entetes | Out-Null
+        Write-Host '  progression    remise à zéro'
+    } catch {
+        Write-Host '  progression    déjà vide'
+    }
+    Write-Host "Compte cherif prêt (apprenant n° $global:Cherif)." -ForegroundColor Cyan
+}
+
+Write-Host 'Commandes : Get-Jeton rim | Show-Code <url> | Show-Repartition | Send-Audio <fichier> | Show-Files | Reset-Cherif'

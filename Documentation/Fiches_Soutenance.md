@@ -46,12 +46,13 @@ Une partie commune, puis une fiche par membre. Lisez le fichier cité avant de r
 
 **Valeur ajoutée.** Une vraie analyse du signal, écrite en Java sans service externe (`service/AudioAnalyzer.java`).
 
-**Démonstration.** Enregistrer une réponse dans « Exercices », puis montrer le débit, les pauses et la hauteur de voix sur le feedback.
+**Démonstration.** Enregistrer une réponse dans « Exercices », puis montrer le débit, les pauses et la hauteur de voix sur le feedback. Scénario, code, tests et questions : [Dossier_Ala_recording-service.md](Dossier_Ala_recording-service.md).
 
 - **Comment détecter les pauses ?** Le son est découpé en trames de 20 ms. Celles qui ont peu d'énergie sont du silence ; un silence d'au moins 0,3 s est une pause.
 - **Comment mesurer l'intonation ?** L'autocorrélation donne la hauteur de la voix entre 70 et 400 Hz. Plus elle varie, plus la note monte. Une voix monotone varie de moins de 5 %.
 - **D'où vient la note de prononciation ?** De la confiance du moteur de reconnaissance vocale. Sans transcription automatique, il n'y a pas de note de prononciation : on ne l'invente pas.
-- **Et si le fichier n'est pas un WAV ?** Statut `ECHEC` avec la raison, événement `recording.failed`, et trois relances au maximum.
+- **Et si le fichier n'est pas un WAV ?** Statut `ECHEC` avec la raison, et événement `recording.failed`. L'application propose à l'élève de refaire l'enregistrement.
+- **Le texte correspond-il à la voix ?** Ce n'est pas vérifié. Sous le texte, le formateur voit s'il a été transcrit ou saisi par l'élève, et il peut réécouter l'audio.
 - **Pourquoi l'audio est-il dans une table à part ?** Lister les enregistrements ne charge pas les fichiers.
 
 ## Yessmine Aissa Larousse : `simulation-service`
@@ -60,7 +61,7 @@ Une partie commune, puis une fiche par membre. Lisez le fichier cité avant de r
 
 **Valeur ajoutée.** Les questions du jury sont créées à partir du sujet, et la note finale est calculée automatiquement à partir des feedbacks reçus.
 
-**Démonstration.** Passer un examen dans « Examens blancs » : l'écran affiche la note sans rechargement manuel.
+**Démonstration.** Passer un examen dans « Examens blancs » : l'écran affiche la note sans rechargement manuel. Scénario, code, tests et questions : [Dossier_Yessmine_simulation-service.md](Dossier_Yessmine_simulation-service.md).
 
 - **Comment la note arrive-t-elle ?** `feedback-service` publie `feedback.generated`. `SimulationEventConsumer` range la note sur l'étape. Quand les deux étapes orales sont notées, `finalizeIfComplete` calcule la moyenne et publie `simulation.completed`.
 - **Et si un feedback arrive avant la fin de l'examen ?** Il est gardé sur l'étape. Le calcul attend que tout soit terminé, quel que soit l'ordre d'arrivée.
@@ -73,7 +74,7 @@ Une partie commune, puis une fiche par membre. Lisez le fichier cité avant de r
 
 **Valeur ajoutée.** Un feedback généré sans intervention : six critères, niveau CECRL, corrections et conseils (`FeedbackGenerator.java`, `TextAnalyzer.java`).
 
-**Démonstration.** Ouvrir un feedback avec `rim`, écouter l'audio, ajuster une note : la moyenne et le niveau changent.
+**Démonstration.** Ouvrir un feedback avec `rim`, écouter l'audio, ajuster une note : la moyenne change, et le niveau aussi si un seuil est franchi. Scénario, code, tests et questions : [Dossier_Feriel_feedback-service.md](Dossier_Feriel_feedback-service.md).
 
 - **Comment la note globale est-elle calculée ?** Moyenne pondérée par la grille de l'exercice, lue par Feign dans `content-service`. Si la grille est inaccessible, une grille par défaut est utilisée.
 - **Est-ce de l'intelligence artificielle ?** Non, ce sont des règles : fautes fréquentes, connecteurs logiques, variété du vocabulaire. La grammaire est plafonnée à 16/20, car ne pas trouver de faute ne prouve pas qu'il n'y en a pas.
@@ -86,7 +87,7 @@ Une partie commune, puis une fiche par membre. Lisez le fichier cité avant de r
 
 **Valeur ajoutée.** Niveau et tendance recalculés après chaque séance, alerte automatique au formateur, attestation avec un code vérifiable.
 
-**Démonstration.** « Ma progression » : courbe, objectifs, exercices conseillés, puis vérification d'un code d'attestation.
+**Démonstration.** « Ma progression » : courbes, niveau et tendance, puis l'alerte sur l'accueil de `rim` et la vérification d'un code d'attestation. Scénario, code, tests et questions : [Dossier_Ahmed_progress-service.md](Dossier_Ahmed_progress-service.md).
 
 - **Comment le niveau est-il calculé ?** Moyenne des trois dernières mesures de chaque compétence, puis moyenne des compétences (`ProgressCalculator.java`). Une séance ratée ne suffit donc pas à tout changer.
 - **Et la tendance ?** Chaque compétence de la dernière séance est comparée à ses trois mesures précédentes, puis on fait la moyenne des écarts. À partir de 0,5 point, c'est une hausse ou une baisse.
