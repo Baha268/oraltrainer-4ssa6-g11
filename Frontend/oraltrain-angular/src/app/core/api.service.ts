@@ -64,7 +64,6 @@ export class ApiService {
 
   // --- recording-service ---
   recordings = (userId: number) => this.get<Recording[]>('/api/recordings', { userId });
-  retryRecording = (id: number) => this.post<Recording>(`/api/recordings/${id}/retry`);
   audio = (recordingId: number) =>
     firstValueFrom(this.http.get(this.url(`/api/recordings/${recordingId}/audio`), { responseType: 'blob' }));
   upload(input: UploadInput): Promise<Recording> {

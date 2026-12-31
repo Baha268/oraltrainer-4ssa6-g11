@@ -288,7 +288,7 @@ public class RecordingService {
             throw new IllegalStateException("La relance n'est possible qu'à l'état ECHEC (statut actuel : " + rec.getStatut() + ")");
         }
         if (rec.getNbTentatives() >= maxRelances) {
-            throw new IllegalStateException("Nombre maximal de tentatives atteint (" + maxRelances + ") : alerte administrateur requise");
+            throw new IllegalStateException("Nombre maximal de relances atteint (" + maxRelances + ") : refaites l'enregistrement");
         }
         rec.setNbTentatives(rec.getNbTentatives() + 1);
         rec.setDerniereErreur(null);

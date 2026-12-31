@@ -3,8 +3,8 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { Feedback, Recording, User } from '../core/models';
+import { failedAttempts } from '../core/recordings';
 import { SessionService } from '../core/session.service';
-import { ToastService } from '../core/toast.service';
 import { StatusComponent } from '../shared/ui';
 
 @Component({
@@ -23,7 +23,7 @@ import { StatusComponent } from '../shared/ui';
       @for (r of failed(); track r.id) {
         <div class="notice bad row between">
           <span>L'enregistrement du {{ r.dateCreation | date: 'd MMM à HH:mm' }} n'a pas pu être analysé. {{ r.derniereErreur }}</span>
-          <button type="button" class="btn sm" (click)="retry(r)">Relancer l'analyse</button>
+          <a class="btn sm" [routerLink]="['/exercices', r.exerciseId]">Refaire l'enregistrement</a>
         </div>
       }
       <div class="card table-wrap">
@@ -49,7 +49,6 @@ import { StatusComponent } from '../shared/ui';
 export class FeedbacksComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly session = inject(SessionService);
-  private readonly toast = inject(ToastService);
   readonly admin = this.session.isAdmin();
   readonly feedbacks = signal<Feedback[]>([]);
   readonly failed = signal<Recording[]>([]);
@@ -65,22 +64,11 @@ export class FeedbacksComponent implements OnInit {
     try {
       this.feedbacks.set((await this.api.feedbacks(this.admin ? {} : { userId: me.id })).sort((a, b) => b.id - a.id));
       if (this.admin) this.users.set(await this.api.users());
-      else this.failed.set((await this.api.recordings(me.id)).filter((r) => r.statut === 'ECHEC' && r.nbTentatives < 3));
+      else this.failed.set(failedAttempts(await this.api.recordings(me.id)));
     } catch (e) {
       this.error.set(this.api.message(e));
     } finally {
       this.loaded.set(true);
-    }
-  }
-
-  async retry(recording: Recording): Promise<void> {
-    try {
-      const result = await this.api.retryRecording(recording.id);
-      if (result.statut === 'ECHEC') this.toast.error(result.derniereErreur ?? "L'analyse a encore échoué.");
-      else this.toast.ok('Analyse relancée. Le feedback arrive dans quelques secondes.');
-      await this.ngOnInit();
-    } catch (e) {
-      this.toast.error(this.api.message(e));
     }
   }
 

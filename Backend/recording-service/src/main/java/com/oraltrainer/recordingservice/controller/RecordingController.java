@@ -76,8 +76,9 @@ public class RecordingController {
             spoken = new Transcription();
             spoken.setTexte(transcription.length() > 4000 ? transcription.substring(0, 4000) : transcription);
             spoken.setLangue(langue);
-            spoken.setMoteur("navigateur (Web Speech API)");
             spoken.setConfiance(Math.max(0, Math.min(1, confiance)));
+            // Le navigateur n'envoie une confiance que si l'élève n'a pas touché au texte reconnu
+            spoken.setMoteur(spoken.getConfiance() > 0 ? "navigateur (Web Speech API)" : "saisie de l'élève");
         }
         Enregistrement created = recordingService.uploadAudio(userId, exerciseId, simulationId, etapeId, dureeSec, spoken, audio);
         return RestResponses.createdAt(created, "/api/recordings/{id}", created.getId());

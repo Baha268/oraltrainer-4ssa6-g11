@@ -47,10 +47,22 @@ class RecordingFlowTest {
                 .andExpect(jsonPath("$.dureeSec").value(4))
                 .andExpect(jsonPath("$.analyseVocale.scoreFluidite").isNumber())
                 .andExpect(jsonPath("$.transcription.texte").isNotEmpty())
+                .andExpect(jsonPath("$.transcription.moteur").value("navigateur (Web Speech API)"))
                 .andReturn().getResponse().getHeader("Location");
         verify(rabbitTemplate).convertAndSend(eq("oral.events"), eq("recording.analysed"), any(Object.class));
         mockMvc.perform(get(location + "/audio").with(TestTokens.user()))
                 .andExpect(status().isOk()).andExpect(content().bytes(wav));
+    }
+
+    @Test
+    void unTexteSansConfianceEstMarqueCommeSaisi() throws Exception {
+        mockMvc.perform(multipart("/api/recordings/upload")
+                        .file(new MockMultipartFile("audio", "oral.wav", "audio/wav", AudioAnalyzerTest.voix(4, 190, 30, 0)))
+                        .param("userId", "5").param("exerciseId", "1").param("transcription", "Texte écrit par l'élève")
+                        .with(TestTokens.user()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.transcription.moteur").value("saisie de l'élève"))
+                .andExpect(jsonPath("$.analyseVocale.scorePrononciation").isEmpty());
     }
 
     @Test
