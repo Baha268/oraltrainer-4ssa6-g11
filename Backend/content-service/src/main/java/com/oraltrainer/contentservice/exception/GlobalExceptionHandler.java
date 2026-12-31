@@ -63,6 +63,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.BAD_REQUEST, "Données invalides", detail);
     }
 
+    /** Un service appelé avec OpenFeign est arrêté, trop lent ou protégé par le circuit breaker. */
+    @ExceptionHandler(ServiceIndisponibleException.class)
+    public ProblemDetail handleUnavailable(ServiceIndisponibleException ex) {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "Service distant indisponible", ex.getMessage());
+    }
+
     @ExceptionHandler(TransactionSystemException.class)
     public ProblemDetail handleTransaction(TransactionSystemException ex) {
         if (ex.getRootCause() instanceof ConstraintViolationException violation) {

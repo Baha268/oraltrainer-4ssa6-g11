@@ -1,5 +1,6 @@
 package com.oraltrainer.contentservice.service;
 
+import com.oraltrainer.contentservice.clientfeign.SimulationClient;
 import com.oraltrainer.contentservice.dto.CertificationUpdateRequest;
 import com.oraltrainer.contentservice.dto.ExerciceUpdateRequest;
 import com.oraltrainer.contentservice.dto.GrilleUpdateRequest;
@@ -29,19 +30,22 @@ public class ContentService {
     private final ExerciceRepository exerciceRepository;
     private final GrilleEvaluationRepository grilleRepository;
     private final ContentProducer contentProducer;
+    private final SimulationClient simulationClient;
 
     public ContentService(
             CertificationRepository certificationRepository,
             SujetOralRepository sujetRepository,
             ExerciceRepository exerciceRepository,
             GrilleEvaluationRepository grilleRepository,
-            ContentProducer contentProducer
+            ContentProducer contentProducer,
+            SimulationClient simulationClient
     ) {
         this.certificationRepository = certificationRepository;
         this.sujetRepository = sujetRepository;
         this.exerciceRepository = exerciceRepository;
         this.grilleRepository = grilleRepository;
         this.contentProducer = contentProducer;
+        this.simulationClient = simulationClient;
     }
 
     // --- Grilles d'évaluation ---
@@ -197,8 +201,14 @@ public class ContentService {
         return enregistrer(existing, avant);
     }
 
+    /** Un sujet déjà utilisé ne se supprime pas : l'examen de l'élève ne pourrait plus s'ouvrir. */
     public void deleteSubject(Long id) {
         SujetOral existing = findSubjectById(id);
+        long examens = simulationClient.getSubjectUsage(id).nbExamens();
+        if (examens > 0) {
+            throw new IllegalStateException("Ce sujet est utilisé par " + examens
+                    + " examen(s) blanc(s) : archivez-le au lieu de le supprimer");
+        }
         sujetRepository.delete(existing);
     }
 
